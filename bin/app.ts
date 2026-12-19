@@ -1,14 +1,13 @@
 import { App } from "aws-cdk-lib";
-import { envConfig } from "../lib/config.ts";
-import * as cdk from "aws-cdk-lib";
+import { ENVIRONMENT } from "../lib/constant.ts";
+import { envConfig, loadConfig } from "../lib/config.ts";
+import { BazookLightsailStack } from "../lib/stack.ts";
 
-const app = new cdk.App();
+const app = new App();
+const config = loadConfig((key) => app.node.tryGetContext(key));
 
-// One Lightsail instance: static IP, bucket, snapshots
-// new LightsailStack(app, "ExcalidashLightsail", {
-//   env: {
-//     account: envConfig[ENVIRONMENT.PRODUCTION].env.account,
-//     region: envConfig[ENVIRONMENT.PRODUCTION].env.region,
-//   },
-//   environment: ENVIRONMENT.PRODUCTION,
-// });
+new BazookLightsailStack(app, "BazookLightsail", {
+  config,
+  env: { ...envConfig[ENVIRONMENT.PRODUCTION].env },
+  description: "Bazook OpenCode server on one Lightsail instance: static IP, snapshots",
+});

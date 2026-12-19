@@ -1,0 +1,29 @@
+[Unit]
+Description=OpenCode managed server
+Requires=opencode-secrets.service
+Wants=network-online.target
+After=network-online.target opencode-secrets.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/workspace
+Environment=HOME=/home/ubuntu
+Environment=PATH=/home/ubuntu/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=XDG_CONFIG_HOME=/home/ubuntu/.config
+Environment=XDG_STATE_HOME=/home/ubuntu/.local/state
+Environment=XDG_DATA_HOME=/home/ubuntu/.local/share
+Environment=XDG_CACHE_HOME=/home/ubuntu/.cache
+EnvironmentFile=/opt/opencode/secrets.env
+ExecStart=/home/ubuntu/.opencode/bin/opencode serve --service
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=opencode
+
+[Install]
+WantedBy=multi-user.target
