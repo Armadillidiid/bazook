@@ -67,7 +67,7 @@ pnpm synth
 pnpm deploy --profile <your-profile>
 ```
 
-Every setting has a default in `lib/config.ts`. Override any current key with
+Every setting has a default in `lib/config/`. Override any current key with
 `-c key=value`:
 
 | Key                | Default                              | Purpose                                             |
@@ -652,7 +652,9 @@ bucket still exist reuses the existing `secrets.env`.
 
 ```text
 bin/app.ts                       CDK app entry
-lib/config.ts                    context keys, defaults, validation
+lib/config/environment.ts        project, environment, account, region, domain
+lib/config/schema.ts             context keys, defaults, validation, resolved types
+lib/config/load-config.ts        context loading boundary
 lib/stack.ts                     instance, static IP, bucket, outputs
 lib/user-data.ts                 renders assets/ into cloud-init user data
 assets/bootstrap.sh              root bash bootstrap

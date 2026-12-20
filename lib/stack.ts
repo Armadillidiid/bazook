@@ -2,12 +2,12 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-
 import { CfnBucket, CfnInstance, CfnStaticIp } from "aws-cdk-lib/aws-lightsail";
 import { ARecord, HostedZone, RecordTarget } from "aws-cdk-lib/aws-route53";
 import type { Construct } from "constructs";
-import { BUCKET_NAME_PATTERN, REGION, type StackConfig } from "./config.ts";
-import { PROJECT } from "./constant.ts";
+import { PROJECT } from "./config/environment.ts";
+import type { ResolvedConfig } from "./config/schema.ts";
 import { compressUserData, renderUserData } from "./user-data.ts";
 
 export interface BazookLightsailStackProps extends StackProps {
-  config: StackConfig;
+  config: ResolvedConfig;
 }
 
 const PUBLIC_PORTS = [22, 80, 443];
@@ -18,12 +18,7 @@ export class BazookLightsailStack extends Stack {
   constructor(scope: Construct, id: string, props: BazookLightsailStackProps) {
     super(scope, id, props);
     const { config } = props;
-    const bucketName = config.bucketName ?? `${config.instanceName}-${this.account}`;
-    if (!BUCKET_NAME_PATTERN.test(bucketName)) {
-      throw new Error(
-        `Resolved bucketName "${bucketName}" must be 3-63 lowercase letters, digits, or hyphens, start and end with a letter or digit; configure bucketName or shorten instanceName`,
-      );
-    }
+    const bucketName = config.bucketName;
     const tags = [
       { key: "project", value: PROJECT },
       { key: "managed-by", value: "cdk" },
@@ -38,7 +33,7 @@ export class BazookLightsailStack extends Stack {
         renderUserData({
           hostname: config.hostname,
           bucketName,
-          region: REGION,
+          region: config.region,
           opencodeVersion: config.opencodeVersion,
           backupRetentionDays: config.backupRetentionDays,
           tlsMode: config.tlsMode,
@@ -82,11 +77,8 @@ export class BazookLightsailStack extends Stack {
     bucket.node.addDependency(instance);
     bucket.applyRemovalPolicy(RemovalPolicy.RETAIN);
 
-    if (config.dnsMode === "route53") {
-      if (config.hostedZoneId === undefined) {
-        throw new Error(`Context "hostedZoneId" is required when dnsMode is "route53"`);
-      }
-      const zone = HostedZone.fromHostedZoneId(this, "HostedZone", config.hostedZoneId);
+    if (config.dns.mode === "route53") {
+      const zone = HostedZone.fromHostedZoneId(this, "HostedZone", config.dns.hostedZoneId);
       const record = new ARecord(this, "DnsRecord", {
         zone,
         recordName: `${config.recordName}.`,
@@ -107,7 +99,7 @@ export class BazookLightsailStack extends Stack {
           : `https://${config.hostname}`,
     });
     new CfnOutput(this, "SshCommand", {
-      value: `ssh -i ~/.ssh/LightsailDefaultKey-${REGION}.pem ubuntu@${staticIp.attrIpAddress}`,
+      value: `ssh -i ~/.ssh/LightsailDefaultKey-${config.region}.pem ubuntu@${staticIp.attrIpAddress}`,
     });
   }
 }

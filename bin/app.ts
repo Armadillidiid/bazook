@@ -1,6 +1,6 @@
 import { App } from "aws-cdk-lib";
-import { ENVIRONMENT } from "../lib/constant.ts";
-import { envConfig, loadConfig } from "../lib/config.ts";
+import { ENVIRONMENT, envConfig } from "../lib/config/environment.ts";
+import { loadConfig } from "../lib/config/load-config.ts";
 import { BazookLightsailStack } from "../lib/stack.ts";
 
 const app = new App();
