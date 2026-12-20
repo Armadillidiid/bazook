@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { PROJECT, PRODUCTION_ENV, SHARED_DOMAIN } from "./environment.ts";
 
-export type DnsMode = "manual" | "route53";
-export type TlsMode = "auto" | "http";
+const DNS_MODES = ["manual", "route53"] as const;
+export type DnsMode = (typeof DNS_MODES)[number];
+
+const TLS_MODES = ["auto", "http"] as const;
+export type TlsMode = (typeof TLS_MODES)[number];
 
 export interface DnsManual {
   mode: "manual";
@@ -24,8 +27,8 @@ export const DEFAULTS = {
   blueprintId: "ubuntu_24_04",
   availabilityZone: `${PRODUCTION_ENV.region}a`,
   opencodeVersion: "2.6.4",
-  dnsMode: "manual" as DnsMode,
-  tlsMode: "auto" as TlsMode,
+  dnsMode: "manual",
+  tlsMode: "auto",
   backupRetentionDays: 30,
 } as const;
 
@@ -53,7 +56,23 @@ const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const OPENCODE_VERSION_PATTERN =
   /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/;
 
+interface IssueLike {
+  readonly input?: unknown;
+}
+
 const stringError = (key: string): string => `Context "${key}" must be a string`;
+
+const invalidValue =
+  (key: string, expected: string) =>
+  (issue: IssueLike): string =>
+    `Context "${key}" ${expected}, got "${String(issue.input)}"`;
+
+const invalidEnumValue =
+  (key: string, expected: string) =>
+  (issue: IssueLike): string =>
+    typeof issue.input === "string"
+      ? invalidValue(key, expected)(issue)
+      : stringError(key);
 
 const withFallback = (value: unknown, fallback: string): unknown =>
   value === undefined || value === null || value === "" ? fallback : value;
@@ -69,95 +88,77 @@ const optionalString = (key: string) =>
 
 const hostnameSchema = requiredString("hostname", DEFAULTS.hostname).refine(
   (value) => HOSTNAME_PATTERN.test(value),
-  {
-    error: (issue) =>
-      `Context "hostname" must be a bare fully qualified domain name without a scheme, got "${String(issue.input)}"`,
-  },
+  { error: invalidValue("hostname", "must be a bare fully qualified domain name without a scheme") },
 );
 
 const instanceNameSchema = requiredString("instanceName", DEFAULTS.instanceName).refine(
   (value) => INSTANCE_NAME_PATTERN.test(value),
-  {
-    error: (issue) =>
-      `Context "instanceName" must be lowercase letters, digits, or hyphens, got "${String(issue.input)}"`,
-  },
+  { error: invalidValue("instanceName", "must be lowercase letters, digits, or hyphens") },
 );
 
 const bundleIdSchema = requiredString("bundleId", DEFAULTS.bundleId).refine(
   (value) => IMAGE_ID_PATTERN.test(value),
-  {
-    error: (issue) =>
-      `Context "bundleId" must look like medium_3_0, got "${String(issue.input)}"`,
-  },
+  { error: invalidValue("bundleId", "must look like medium_3_0") },
 );
 
 const blueprintIdSchema = requiredString("blueprintId", DEFAULTS.blueprintId).refine(
   (value) => IMAGE_ID_PATTERN.test(value),
-  {
-    error: (issue) =>
-      `Context "blueprintId" must look like ubuntu_24_04, got "${String(issue.input)}"`,
-  },
+  { error: invalidValue("blueprintId", "must look like ubuntu_24_04") },
 );
 
 const availabilityZoneSchema = requiredString(
   "availabilityZone",
   DEFAULTS.availabilityZone,
 ).refine((value) => AVAILABILITY_ZONE_PATTERN.test(value), {
-  error: (issue) =>
-    `Context "availabilityZone" must be an availability zone in ${PRODUCTION_ENV.region}, got "${String(issue.input)}"`,
+  error: invalidValue(
+    "availabilityZone",
+    `must be an availability zone in ${PRODUCTION_ENV.region}`,
+  ),
 });
 
 const opencodeVersionSchema = z.preprocess(
   (value) => (value === undefined || value === null ? DEFAULTS.opencodeVersion : value),
   z.string({ error: stringError("opencodeVersion") }).refine(
     (value) => OPENCODE_VERSION_PATTERN.test(value),
-    {
-      error: (issue) =>
-        `Context "opencodeVersion" must be a semantic version like 2.6.4, got "${String(issue.input)}"`,
-    },
+    { error: invalidValue("opencodeVersion", "must be a semantic version like 2.6.4") },
   ),
 );
 
-const isDnsMode = (value: string): value is DnsMode =>
-  value === "manual" || value === "route53";
+const dnsModeSchema = z.preprocess(
+  (value) => withFallback(value, DEFAULTS.dnsMode),
+  z.enum(DNS_MODES, {
+    error: invalidEnumValue("dnsMode", 'must be "manual" or "route53"'),
+  }),
+);
 
-const dnsModeSchema = requiredString("dnsMode", DEFAULTS.dnsMode)
-  .refine(isDnsMode, {
-    error: (issue) =>
-      `Context "dnsMode" must be "manual" or "route53", got "${String(issue.input)}"`,
-  })
-  .transform((value): DnsMode => value);
-
-const isTlsMode = (value: string): value is TlsMode => value === "auto" || value === "http";
-
-const tlsModeSchema = requiredString("tlsMode", DEFAULTS.tlsMode)
-  .refine(isTlsMode, {
-    error: (issue) =>
-      `Context "tlsMode" must be "auto" or "http", got "${String(issue.input)}"`,
-  })
-  .transform((value): TlsMode => value);
+const tlsModeSchema = z.preprocess(
+  (value) => withFallback(value, DEFAULTS.tlsMode),
+  z.enum(TLS_MODES, {
+    error: invalidEnumValue("tlsMode", 'must be "auto" or "http"'),
+  }),
+);
 
 const hostedZoneIdSchema = optionalString("hostedZoneId").refine(
   (value) => value === undefined || HOSTED_ZONE_ID_PATTERN.test(value),
   {
-    error: (issue) =>
-      `Context "hostedZoneId" must be a Route 53 hosted zone ID like Z1234567890ABC, got "${String(issue.input)}"`,
+    error: invalidValue("hostedZoneId", "must be a Route 53 hosted zone ID like Z1234567890ABC"),
   },
 );
 
 const recordNameSchema = optionalString("recordName").refine(
   (value) => value === undefined || HOSTNAME_PATTERN.test(value),
   {
-    error: (issue) =>
-      `Context "recordName" must be a bare fully qualified domain name without a scheme, got "${String(issue.input)}"`,
+    error: invalidValue("recordName", "must be a bare fully qualified domain name without a scheme"),
   },
 );
 
 const bucketNameSchema = optionalString("bucketName").refine(
   (value) => value === undefined || BUCKET_NAME_PATTERN.test(value),
   {
-    error: (issue) =>
-      `Context "bucketName" must be 3-63 lowercase letters, digits, or hyphens, start and end with a letter or digit, got "${String(issue.input)}"`,
+    error: invalidValue(
+      "bucketName",
+      "must be 3-63 lowercase letters, digits, or hyphens, start and end with a letter or digit",
+    ),
   },
 );
 
@@ -167,18 +168,19 @@ const formatRetentionValue = (value: unknown): string =>
 const backupRetentionError = (value: unknown): string =>
   `Context "backupRetentionDays" must be a positive integer between 1 and ${MAX_BACKUP_RETENTION_DAYS}, got ${formatRetentionValue(value)}`;
 
+const backupRetentionIssueError = (issue: IssueLike): string =>
+  backupRetentionError(issue.input);
+
 const backupRetentionDaysSchema = z.preprocess(
   (value) => {
     if (value === undefined || value === null) return DEFAULTS.backupRetentionDays;
-    if (typeof value === "number") return value;
     if (typeof value === "string" && /^[0-9]+$/.test(value)) return Number(value);
     return value;
   },
   z
-    .number({ error: (issue) => backupRetentionError(issue.input) })
-    .int({ error: (issue) => backupRetentionError(issue.input) })
-    .min(1, { error: (issue) => backupRetentionError(issue.input) })
-    .max(MAX_BACKUP_RETENTION_DAYS, { error: (issue) => backupRetentionError(issue.input) }),
+    .int({ error: backupRetentionIssueError })
+    .min(1, { error: backupRetentionIssueError })
+    .max(MAX_BACKUP_RETENTION_DAYS, { error: backupRetentionIssueError }),
 );
 
 const deriveBucketName = (instanceName: string, override: string | undefined): string =>
@@ -220,8 +222,8 @@ export const configSchema = z
   })
   .transform((value) => {
     const dns: DnsConfig =
-      value.dnsMode === "route53"
-        ? { mode: "route53", hostedZoneId: value.hostedZoneId! }
+      value.dnsMode === "route53" && value.hostedZoneId !== undefined
+        ? { mode: "route53", hostedZoneId: value.hostedZoneId }
         : { mode: "manual" };
 
     return {
@@ -241,4 +243,3 @@ export const configSchema = z
   });
 
 export type ResolvedConfig = z.infer<typeof configSchema>;
-export type StackConfig = ResolvedConfig;
