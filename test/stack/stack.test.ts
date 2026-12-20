@@ -2,7 +2,7 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../../lib/config/load-config.ts";
-import { BazookLightsailStack } from "../../lib/stack.ts";
+import { BazookLightsailStack } from "../../lib/stack/stack.ts";
 import { decodeUserData, extractInstalledFile } from "../helpers.ts";
 
 describe("BazookLightsailStack", () => {
