@@ -376,7 +376,7 @@ describe("renderUserData", () => {
     expect(stubPath).toBe("/usr/local/sbin/opencode-user-data.sh");
     expect(chmodPath).toBe(stubPath);
     expect(execPath).toBe(stubPath);
-    const decodedWrapper = gunzipSync(Buffer.from(stub![1]!, "base64")).toString("utf8");
+    const decodedWrapper = gunzipSync(Buffer.from(stub![1], "base64")).toString("utf8");
     const bootstrapTarget = decodedWrapper.match(
       /^#!\/bin\/sh\ncat > (\/usr\/local\/sbin\/[^ ]+) <<'OPENCODE_BOOTSTRAP_EOF'\n/,
     )?.[1];

@@ -35,7 +35,7 @@ export const extractInstalledFile = (script: string, target: string): string => 
   );
   expect(header).not.toBeNull();
   if (!header) throw new Error(`Installed file header not found for ${target}`);
-  const marker = header[1]!;
+  const marker = header[1];
   const bodyStart = header.index! + header[0].length + 1;
   const endMarker = `\n${marker}\n`;
   const end = script.indexOf(endMarker, bodyStart);
@@ -48,10 +48,11 @@ export const extractBootstrap = (script: string): string =>
 
 export const decodeUserData = (raw: unknown): string => {
   expect(typeof raw).toBe("string");
-  const userData = raw as string;
+  if (typeof raw !== "string") throw new Error("Expected user data to be a string");
+  const userData = raw;
   const match = userData.match(
     /^#!\/bin\/sh\nset -eu\necho '([A-Za-z0-9+/=]+)' \| base64 -d \| gzip -dc > \/usr\/local\/sbin\/opencode-user-data\.sh\nchmod 0700 \/usr\/local\/sbin\/opencode-user-data\.sh\nexec \/bin\/sh \/usr\/local\/sbin\/opencode-user-data\.sh\n$/,
   );
   if (!match) return userData;
-  return gunzipSync(Buffer.from(match[1]!, "base64")).toString("utf8");
+  return gunzipSync(Buffer.from(match[1], "base64")).toString("utf8");
 };
