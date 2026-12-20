@@ -4,7 +4,7 @@
  */
 import type { StackProps } from "aws-cdk-lib";
 import type { CfnBucket, CfnInstance, CfnStaticIp } from "aws-cdk-lib/aws-lightsail";
-import type { ResolvedConfig } from "../config/schema.ts";
+import type { ResolvedConfig } from "../config/types.ts";
 
 export interface BazookLightsailStackProps extends StackProps {
   config: ResolvedConfig;

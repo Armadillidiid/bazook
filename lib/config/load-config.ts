@@ -1,4 +1,6 @@
-import { CONFIG_CONTEXT_KEYS, configSchema, type ResolvedConfig } from "./schema.ts";
+import { CONFIG_CONTEXT_KEYS } from "./constants.ts";
+import { configSchema } from "./schema.ts";
+import type { ResolvedConfig } from "./types.ts";
 
 /** Abstracts CDK context access so tests can inject a reader. */
 export type ContextReader = (key: string) => unknown;

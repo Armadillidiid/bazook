@@ -1,4 +1,4 @@
-import type { TlsMode } from "../config/schema.ts";
+import type { TlsMode } from "../config/types.ts";
 import { DEPLOYMENT } from "../deployment/constants.ts";
 import { COMMON_HELPER_ASSET } from "./constants.ts";
 import type { InstalledFile } from "./types.ts";

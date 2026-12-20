@@ -1,6 +1,6 @@
 import { CfnOutput } from "aws-cdk-lib";
 import type { Construct } from "constructs";
-import type { ResolvedConfig } from "../config/schema.ts";
+import type { ResolvedConfig } from "../config/types.ts";
 import { SSH_KEY_PREFIX, SSH_USER } from "./constants.ts";
 import type { StackResources } from "./types.ts";
 

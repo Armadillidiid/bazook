@@ -7,7 +7,7 @@
  */
 import { CfnInstance, CfnStaticIp } from "aws-cdk-lib/aws-lightsail";
 import type { Construct } from "constructs";
-import type { ResolvedConfig } from "../config/schema.ts";
+import type { ResolvedConfig } from "../config/types.ts";
 import { compressUserData } from "../user-data/compress.ts";
 import { renderUserData } from "../user-data/render.ts";
 import { PUBLIC_PORTS, SNAPSHOT_TIME_OF_DAY, stackTags } from "./constants.ts";

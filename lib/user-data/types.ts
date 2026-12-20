@@ -1,4 +1,4 @@
-import type { ResolvedConfig, TlsMode } from "../config/schema.ts";
+import type { ResolvedConfig, TlsMode } from "../config/types.ts";
 
 /** Public values allowed in user-data tokens; deliberately excludes secrets. */
 export type UserDataValues = Pick<
