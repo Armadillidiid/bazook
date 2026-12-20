@@ -57,27 +57,24 @@ describe("loadConfig", () => {
     });
   });
 
-  it("falls back for missing, null, and empty string values", () => {
-    const config = loadConfig(
-      reader({
-        hostname: "",
-        instanceName: null,
-        bundleId: undefined,
-        blueprintId: "",
-        availabilityZone: null,
-        opencodeVersion: null,
-        dnsMode: "",
-        tlsMode: null,
-      }),
-    );
-    expect(config.hostname).toBe("opencode.akronrealty.co");
-    expect(config.instanceName).toBe("bazook");
-    expect(config.bundleId).toBe("medium_3_0");
-    expect(config.blueprintId).toBe("ubuntu_24_04");
-    expect(config.availabilityZone).toBe("eu-west-2a");
-    expect(config.opencodeVersion).toBe("2.6.4");
-    expect(config.dns).toEqual({ mode: "manual" });
-    expect(config.tlsMode).toBe("auto");
+  it("rejects null and empty explicit values instead of coalescing them", () => {
+    for (const [key, value] of [
+      ["hostname", ""],
+      ["hostname", null],
+      ["instanceName", ""],
+      ["instanceName", null],
+      ["bundleId", ""],
+      ["blueprintId", ""],
+      ["availabilityZone", null],
+      ["opencodeVersion", null],
+      ["dnsMode", ""],
+      ["tlsMode", null],
+      ["backupRetentionDays", null],
+    ] as const) {
+      expect(() => loadConfig(reader({ [key]: value }))).toThrow(
+        new RegExp(`Context "${key}"`),
+      );
+    }
   });
 
   it("accepts numeric and numeric-string backup retention overrides", () => {
@@ -153,10 +150,9 @@ describe("loadConfig", () => {
   });
 
   it("requires a hosted zone id in Route 53 mode", () => {
-    expect(() => loadConfig(reader({ dnsMode: "route53", hostedZoneId: "" }))).toThrow(
-      /Context "hostedZoneId".*required.*route53/,
+    expect(() => loadConfig(reader({ dnsMode: "route53" }))).toThrow(
+      /Context "hostedZoneId" is required when dnsMode is "route53"/,
     );
-    expect(() => loadConfig(reader({ dnsMode: "route53" }))).toThrow(/hostedZoneId/);
   });
 
   it("rejects malformed hosted zone ids in both DNS modes", () => {
@@ -167,6 +163,7 @@ describe("loadConfig", () => {
       "Z123/abc",
       "/hostedzone/Z123",
       "Z123 abc",
+      "",
     ]) {
       expect(() => loadConfig(reader({ dnsMode: "route53", hostedZoneId }))).toThrow(
         /Context "hostedZoneId"/,
@@ -186,10 +183,12 @@ describe("loadConfig", () => {
       "App.Example.com",
       "app_example.com",
       "app.example.com/path",
+      "",
     ]) {
       expect(() => loadConfig(reader({ recordName }))).toThrow(/Context "recordName"/);
     }
     expect(() => loadConfig(reader({ recordName: 42 }))).toThrow(/recordName/);
+    expect(() => loadConfig(reader({ recordName: null }))).toThrow(/Context "recordName"/);
   });
 
   it("accepts optional DNS settings in manual mode but validates them", () => {
@@ -280,6 +279,7 @@ describe("loadConfig", () => {
       "-leading",
       "trailing-",
       "a".repeat(64),
+      "",
     ]) {
       expect(() => loadConfig(reader({ bucketName }))).toThrow(/Context "bucketName"/);
     }
@@ -287,6 +287,7 @@ describe("loadConfig", () => {
 
   it("rejects a non-string bucket name override", () => {
     expect(() => loadConfig(reader({ bucketName: 42 }))).toThrow(/Context "bucketName"/);
+    expect(() => loadConfig(reader({ bucketName: null }))).toThrow(/Context "bucketName"/);
   });
 
   it("rejects a derived bucket name that is too long", () => {

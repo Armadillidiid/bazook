@@ -1,11 +1,11 @@
 /**
  * Context schema and resolved configuration contract.
  *
- * Defaults/coercion: required strings fall back to DEFAULTS when undefined,
- * null, or empty; optional strings treat those as absent. opencodeVersion falls
- * back only for undefined/null (empty is rejected). backupRetentionDays defaults
- * to 30 and accepts an integer or all-digit string in 1..MAX_BACKUP_RETENTION_DAYS.
- * Invalid values throw context-keyed errors through loadConfig.
+ * Defaults apply only when a context value is missing (undefined). Optional
+ * values are undefined when missing; empty strings and null are rejected.
+ * backupRetentionDays defaults to 30 and accepts an integer or all-digit string
+ * in 1..MAX_BACKUP_RETENTION_DAYS. Invalid values throw context-keyed errors
+ * through loadConfig.
  *
  * Derivation: region always comes from PRODUCTION_ENV. dns normalizes to
  * { mode: "manual" } outside route53 mode even when DNS context is supplied (it
@@ -89,120 +89,101 @@ const invalidValue =
     `Context "${key}" ${expected}, got "${String(issue.input)}"`;
 
 const invalidEnumValue =
-  (key: string, expected: string) =>
-  (issue: IssueLike): string =>
+  (key: string, expected: string) => (issue: IssueLike) =>
     typeof issue.input === "string"
       ? invalidValue(key, expected)(issue)
       : stringError(key);
 
-const withFallback = (value: unknown, fallback: string): unknown =>
-  value === undefined || value === null || value === "" ? fallback : value;
+const hostnameSchema = z
+  .string({ error: stringError("hostname") })
+  .regex(HOSTNAME_PATTERN, {
+    error: invalidValue("hostname", "must be a bare fully qualified domain name without a scheme"),
+  })
+  .default(DEFAULTS.hostname);
 
-const requiredString = (key: string, fallback: string) =>
-  z.preprocess((value) => withFallback(value, fallback), z.string({ error: stringError(key) }));
+const instanceNameSchema = z
+  .string({ error: stringError("instanceName") })
+  .regex(INSTANCE_NAME_PATTERN, {
+    error: invalidValue("instanceName", "must be lowercase letters, digits, or hyphens"),
+  })
+  .default(DEFAULTS.instanceName);
 
-const optionalString = (key: string) =>
-  z.preprocess(
-    (value) => (value === undefined || value === null || value === "" ? undefined : value),
-    z.string({ error: stringError(key) }).optional(),
-  );
+const bundleIdSchema = z
+  .string({ error: stringError("bundleId") })
+  .regex(IMAGE_ID_PATTERN, { error: invalidValue("bundleId", "must look like medium_3_0") })
+  .default(DEFAULTS.bundleId);
 
-const hostnameSchema = requiredString("hostname", DEFAULTS.hostname).refine(
-  (value) => HOSTNAME_PATTERN.test(value),
-  { error: invalidValue("hostname", "must be a bare fully qualified domain name without a scheme") },
-);
+const blueprintIdSchema = z
+  .string({ error: stringError("blueprintId") })
+  .regex(IMAGE_ID_PATTERN, { error: invalidValue("blueprintId", "must look like ubuntu_24_04") })
+  .default(DEFAULTS.blueprintId);
 
-const instanceNameSchema = requiredString("instanceName", DEFAULTS.instanceName).refine(
-  (value) => INSTANCE_NAME_PATTERN.test(value),
-  { error: invalidValue("instanceName", "must be lowercase letters, digits, or hyphens") },
-);
+const availabilityZoneSchema = z
+  .string({ error: stringError("availabilityZone") })
+  .regex(AVAILABILITY_ZONE_PATTERN, {
+    error: invalidValue(
+      "availabilityZone",
+      `must be an availability zone in ${PRODUCTION_ENV.region}`,
+    ),
+  })
+  .default(DEFAULTS.availabilityZone);
 
-const bundleIdSchema = requiredString("bundleId", DEFAULTS.bundleId).refine(
-  (value) => IMAGE_ID_PATTERN.test(value),
-  { error: invalidValue("bundleId", "must look like medium_3_0") },
-);
+const opencodeVersionSchema = z
+  .string({ error: stringError("opencodeVersion") })
+  .regex(OPENCODE_VERSION_PATTERN, {
+    error: invalidValue("opencodeVersion", "must be a semantic version like 2.6.4"),
+  })
+  .default(DEFAULTS.opencodeVersion);
 
-const blueprintIdSchema = requiredString("blueprintId", DEFAULTS.blueprintId).refine(
-  (value) => IMAGE_ID_PATTERN.test(value),
-  { error: invalidValue("blueprintId", "must look like ubuntu_24_04") },
-);
+const dnsModeSchema = z
+  .enum(DNS_MODES, { error: invalidEnumValue("dnsMode", 'must be "manual" or "route53"') })
+  .default(DEFAULTS.dnsMode);
 
-const availabilityZoneSchema = requiredString(
-  "availabilityZone",
-  DEFAULTS.availabilityZone,
-).refine((value) => AVAILABILITY_ZONE_PATTERN.test(value), {
-  error: invalidValue(
-    "availabilityZone",
-    `must be an availability zone in ${PRODUCTION_ENV.region}`,
-  ),
-});
+const tlsModeSchema = z
+  .enum(TLS_MODES, { error: invalidEnumValue("tlsMode", 'must be "auto" or "http"') })
+  .default(DEFAULTS.tlsMode);
 
-const opencodeVersionSchema = z.preprocess(
-  (value) => (value === undefined || value === null ? DEFAULTS.opencodeVersion : value),
-  z.string({ error: stringError("opencodeVersion") }).refine(
-    (value) => OPENCODE_VERSION_PATTERN.test(value),
-    { error: invalidValue("opencodeVersion", "must be a semantic version like 2.6.4") },
-  ),
-);
-
-const dnsModeSchema = z.preprocess(
-  (value) => withFallback(value, DEFAULTS.dnsMode),
-  z.enum(DNS_MODES, {
-    error: invalidEnumValue("dnsMode", 'must be "manual" or "route53"'),
-  }),
-);
-
-const tlsModeSchema = z.preprocess(
-  (value) => withFallback(value, DEFAULTS.tlsMode),
-  z.enum(TLS_MODES, {
-    error: invalidEnumValue("tlsMode", 'must be "auto" or "http"'),
-  }),
-);
-
-const hostedZoneIdSchema = optionalString("hostedZoneId").refine(
-  (value) => value === undefined || HOSTED_ZONE_ID_PATTERN.test(value),
-  {
+const hostedZoneIdSchema = z
+  .string({ error: stringError("hostedZoneId") })
+  .regex(HOSTED_ZONE_ID_PATTERN, {
     error: invalidValue("hostedZoneId", "must be a Route 53 hosted zone ID like Z1234567890ABC"),
-  },
-);
+  })
+  .optional();
 
-const recordNameSchema = optionalString("recordName").refine(
-  (value) => value === undefined || HOSTNAME_PATTERN.test(value),
-  {
+const recordNameSchema = z
+  .string({ error: stringError("recordName") })
+  .regex(HOSTNAME_PATTERN, {
     error: invalidValue("recordName", "must be a bare fully qualified domain name without a scheme"),
-  },
-);
+  })
+  .optional();
 
-const bucketNameSchema = optionalString("bucketName").refine(
-  (value) => value === undefined || BUCKET_NAME_PATTERN.test(value),
-  {
+const bucketNameSchema = z
+  .string({ error: stringError("bucketName") })
+  .regex(BUCKET_NAME_PATTERN, {
     error: invalidValue(
       "bucketName",
       "must be 3-63 lowercase letters, digits, or hyphens, start and end with a letter or digit",
     ),
-  },
-);
+  })
+  .optional();
 
-const formatRetentionValue = (value: unknown): string =>
-  typeof value === "string" ? JSON.stringify(value) : String(value);
+const backupRetentionError = (issue: IssueLike): string =>
+  `Context "backupRetentionDays" must be an integer between 1 and ${MAX_BACKUP_RETENTION_DAYS}, got ${
+    typeof issue.input === "string" ? JSON.stringify(issue.input) : String(issue.input)
+  }`;
 
-const backupRetentionError = (value: unknown): string =>
-  `Context "backupRetentionDays" must be a positive integer between 1 and ${MAX_BACKUP_RETENTION_DAYS}, got ${formatRetentionValue(value)}`;
-
-const backupRetentionIssueError = (issue: IssueLike): string =>
-  backupRetentionError(issue.input);
-
-const backupRetentionDaysSchema = z.preprocess(
-  (value) => {
-    if (value === undefined || value === null) return DEFAULTS.backupRetentionDays;
-    if (typeof value === "string" && /^[0-9]+$/.test(value)) return Number(value);
-    return value;
-  },
-  z
-    .int({ error: backupRetentionIssueError })
-    .min(1, { error: backupRetentionIssueError })
-    .max(MAX_BACKUP_RETENTION_DAYS, { error: backupRetentionIssueError }),
-);
+const backupRetentionDaysSchema = z
+  .union(
+    [z.int(), z.string().regex(/^[0-9]+$/).transform(Number)],
+    { error: backupRetentionError },
+  )
+  .pipe(
+    z
+      .int({ error: backupRetentionError })
+      .min(1, { error: backupRetentionError })
+      .max(MAX_BACKUP_RETENTION_DAYS, { error: backupRetentionError }),
+  )
+  .default(DEFAULTS.backupRetentionDays);
 
 const deriveBucketName = (instanceName: string, override: string | undefined): string =>
   override ?? `${instanceName}-${PRODUCTION_ENV.account}`;
@@ -210,7 +191,7 @@ const deriveBucketName = (instanceName: string, override: string | undefined): s
 /**
  * Validates raw context and transforms it into ResolvedConfig, applying defaults,
  * normalizing DNS, and deriving region/recordName/bucketName. See the module
- * comment for coercion and validation rules.
+ * comment for defaulting and validation rules.
  */
 export const configSchema = z
   .object({
