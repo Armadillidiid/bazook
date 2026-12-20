@@ -3,6 +3,12 @@ import { DEPLOYMENT } from "../deployment/constants.ts";
 import { COMMON_HELPER_ASSET } from "./constants.ts";
 import type { InstalledFile } from "./types.ts";
 
+/**
+ * Single manifest of files written by bootstrap. Targets come from DEPLOYMENT or
+ * fixed system paths; modes are explicit (scripts 0750, config/units 0644).
+ * tlsVariant selects Caddyfile (auto) or Caddyfile.http (http) for the same
+ * target.
+ */
 export const INSTALLED_FILES: readonly InstalledFile[] = [
   {
     asset: "fetch-secrets.sh",
@@ -47,5 +53,6 @@ export const INSTALLED_FILES: readonly InstalledFile[] = [
   },
 ];
 
+/** Returns the TLS-specific asset variant for a manifest entry, or its default asset. */
 export const resolveInstalledAsset = (file: InstalledFile, tlsMode: TlsMode): string =>
   file.tlsVariant?.[tlsMode] ?? file.asset;

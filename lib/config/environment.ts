@@ -1,3 +1,7 @@
+/**
+ * Project/environment identity shared by CDK configuration, stack synthesis, and
+ * resource tags. Production account/region and shared domain feed schema defaults.
+ */
 export const PROJECT = "bazook";
 
 export const ENVIRONMENT = {
@@ -11,6 +15,7 @@ export type DeployedEnvironment = Exclude<EnvironmentName, typeof ENVIRONMENT.SH
 
 export const SHARED_DOMAIN = "akronrealty.co";
 
+/** Production deployment target; `envConfig` passes these to the CDK stack. */
 export const PRODUCTION_ENV = {
   account: "611411462849",
   region: "eu-west-2",
@@ -23,6 +28,10 @@ export interface DeploymentEnvironmentConfig {
   };
 }
 
+/**
+ * CDK environment mapping for deployable environments only (`shared` is not a
+ * deploy target). Production pins account/region; staging leaves env unset.
+ */
 export const envConfig = {
   [ENVIRONMENT.PRODUCTION]: {
     env: PRODUCTION_ENV,

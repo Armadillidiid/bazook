@@ -26,11 +26,11 @@ const renderInstalledFile = (file: InstalledFile, values: UserDataValues): strin
   });
 };
 
-/*
-  Lightsail prepends its own #!/bin/sh script to the user data, so our shebang
-  becomes a comment and dash runs everything. The wrapper stays POSIX and hands
-  the real script to bash.
-*/
+/**
+ * Lightsail prepends its own #!/bin/sh script to user data, so our shebang
+ * becomes a comment and dash would parse bash syntax. This wrapper stays POSIX,
+ * writes the bash bootstrap to BOOTSTRAP_PATH (0700), and execs /bin/bash.
+ */
 const wrapForLightsail = (bashScript: string): string =>
   writeHeredoc({
     target: BOOTSTRAP_PATH,
@@ -42,6 +42,13 @@ const wrapForLightsail = (bashScript: string): string =>
     trailingLines: [`exec /bin/bash ${BOOTSTRAP_PATH}`],
   });
 
+/**
+ * Pure renderer: requires both bootstrap placeholders, inlines opencode-common.sh,
+ * injects heredoc installs from INSTALLED_FILES using the TLS-selected Caddyfile,
+ * substitutes public config/deployment tokens, rejects residual tokens, then wraps
+ * the bash bootstrap for Lightsail's prepended sh prefix. No secrets are accepted
+ * or embedded.
+ */
 export const renderUserData = (values: UserDataValues): string => {
   const bootstrapSource = readAsset(BOOTSTRAP_ASSET);
   if (!bootstrapSource.includes(FILES_PLACEHOLDER)) {

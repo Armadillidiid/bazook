@@ -1,10 +1,28 @@
+/**
+ * Context schema and resolved configuration contract.
+ *
+ * Defaults/coercion: required strings fall back to DEFAULTS when undefined,
+ * null, or empty; optional strings treat those as absent. opencodeVersion falls
+ * back only for undefined/null (empty is rejected). backupRetentionDays defaults
+ * to 30 and accepts an integer or all-digit string in 1..MAX_BACKUP_RETENTION_DAYS.
+ * Invalid values throw context-keyed errors through loadConfig.
+ *
+ * Derivation: region always comes from PRODUCTION_ENV. dns normalizes to
+ * { mode: "manual" } outside route53 mode even when DNS context is supplied (it
+ * is still validated); route53 requires hostedZoneId. recordName defaults to
+ * hostname and is validated in every mode. bucketName defaults to
+ * `${instanceName}-${PRODUCTION_ENV.account}` and the resolved name is
+ * validated even when derived.
+ */
 import { z } from "zod";
 import { PROJECT, PRODUCTION_ENV, SHARED_DOMAIN } from "./environment.ts";
 
 const DNS_MODES = ["manual", "route53"] as const;
+/** `manual` creates no DNS resources; `route53` creates only an A record. */
 export type DnsMode = (typeof DNS_MODES)[number];
 
 const TLS_MODES = ["auto", "http"] as const;
+/** `auto` serves hostname HTTPS via Caddy; `http` serves plain HTTP on port 80. */
 export type TlsMode = (typeof TLS_MODES)[number];
 
 export interface DnsManual {
@@ -16,10 +34,12 @@ export interface DnsRoute53 {
   hostedZoneId: string;
 }
 
+/** Normalized DNS setup after validation: route53 always carries a hosted zone. */
 export type DnsConfig = DnsManual | DnsRoute53;
 
 export const MAX_BACKUP_RETENTION_DAYS = 3650;
 
+/** Context defaults; derived fields (bucketName, recordName, region) are filled in the schema transform. */
 export const DEFAULTS = {
   hostname: `opencode.${SHARED_DOMAIN}`,
   instanceName: PROJECT,
@@ -32,6 +52,7 @@ export const DEFAULTS = {
   backupRetentionDays: 30,
 } as const;
 
+/** Exact CDK context keys read by loadConfig. */
 export const CONFIG_CONTEXT_KEYS = [
   "hostname",
   "instanceName",
@@ -186,6 +207,11 @@ const backupRetentionDaysSchema = z.preprocess(
 const deriveBucketName = (instanceName: string, override: string | undefined): string =>
   override ?? `${instanceName}-${PRODUCTION_ENV.account}`;
 
+/**
+ * Validates raw context and transforms it into ResolvedConfig, applying defaults,
+ * normalizing DNS, and deriving region/recordName/bucketName. See the module
+ * comment for coercion and validation rules.
+ */
 export const configSchema = z
   .object({
     hostname: hostnameSchema,
@@ -242,4 +268,5 @@ export const configSchema = z
     };
   });
 
+/** Fully validated config consumed by the stack and user-data renderer. */
 export type ResolvedConfig = z.infer<typeof configSchema>;

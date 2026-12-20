@@ -1,12 +1,16 @@
 import { gzipSync } from "node:zlib";
 import { USER_DATA_STUB_PATH } from "./constants.ts";
 
+/** Lightsail's user-data byte limit. */
 export const MAX_USER_DATA_BYTES = 16 * 1024;
 
-/*
-  Lightsail rejects user data over 16 KB. Compress the rendered bootstrap with
-  gzip+base64 behind a tiny POSIX stub so larger assets still fit the limit.
-*/
+/**
+ * Lightsail rejects user data over 16 KB, so the rendered bootstrap is
+ * compressed with gzip+base64 behind a tiny POSIX stub. The stub decodes to
+ * USER_DATA_STUB_PATH (distinct from the executing stub and bootstrap paths),
+ * chmods 0700, and execs /bin/sh on the decoded bash-handoff wrapper. Throws if
+ * the compressed stub still exceeds MAX_USER_DATA_BYTES.
+ */
 export const compressUserData = (script: string): string => {
   const encoded = gzipSync(Buffer.from(script, "utf8")).toString("base64");
   const compressed = [

@@ -1,3 +1,10 @@
+/**
+ * Stateless Lightsail instance and static IP. User data is rendered and
+ * compressed at synthesis time; firewall rules are explicit inbound TCP rules
+ * for PUBLIC_PORTS; the daily AutoSnapshot add-on runs at SNAPSHOT_TIME_OF_DAY.
+ * The static IP (<instanceName>-ip) is attached to and depends on the instance
+ * so the public address survives restarts and backs outputs and DNS.
+ */
 import { CfnInstance, CfnStaticIp } from "aws-cdk-lib/aws-lightsail";
 import type { Construct } from "constructs";
 import type { ResolvedConfig } from "../config/schema.ts";
@@ -47,6 +54,7 @@ const createStaticIp = (
   return staticIp;
 };
 
+/** Builds the instance then its attached, dependent static IP. */
 export const createInstanceResources = (
   scope: Construct,
   config: ResolvedConfig,

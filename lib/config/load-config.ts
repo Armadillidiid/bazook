@@ -1,7 +1,14 @@
 import { CONFIG_CONTEXT_KEYS, configSchema, type ResolvedConfig } from "./schema.ts";
 
+/** Abstracts CDK context access so tests can inject a reader. */
 export type ContextReader = (key: string) => unknown;
 
+/**
+ * Boundary between CDK context and typed config: reads exactly
+ * CONFIG_CONTEXT_KEYS, applies schema defaults/coercion/validation/derivation,
+ * and returns resolved config. On failure throws one Error listing every issue
+ * on its own line so synthesis reports all context errors together.
+ */
 export const loadConfig = (read: ContextReader): ResolvedConfig => {
   const context = Object.fromEntries(CONFIG_CONTEXT_KEYS.map((key) => [key, read(key)]));
   const result = configSchema.safeParse(context);

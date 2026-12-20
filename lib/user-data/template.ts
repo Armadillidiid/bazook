@@ -1,3 +1,8 @@
+/**
+ * Single substitution table for user-data tokens. Token syntax is __NAME__ where
+ * NAME matches [A-Z_]+; values come from validated config or DEPLOYMENT
+ * constants. Assets must use tokens instead of hardcoded deployment literals.
+ */
 import { DEPLOYMENT } from "../deployment/constants.ts";
 import type { TokenDefinition, UserDataValues } from "./types.ts";
 
@@ -39,6 +44,7 @@ const TOKEN_DEFINITIONS = [
   { name: "OPENCODE_DB_PATH", resolve: constant(DEPLOYMENT.dbPath) },
 ] as const satisfies readonly TokenDefinition[];
 
+/** Replaces every known __NAME__ token in text with its resolved value. */
 export const substituteTokens = (text: string, values: UserDataValues): string =>
   TOKEN_DEFINITIONS.reduce(
     (result, definition) =>
@@ -46,6 +52,11 @@ export const substituteTokens = (text: string, values: UserDataValues): string =
     text,
   );
 
+/**
+ * Fails if any __NAME__ token remains after substitution (including token-like
+ * text introduced by a configured value), catching unresolved placeholders
+ * before rendering completes.
+ */
 export const assertNoResidualTokens = (text: string): void => {
   const leftover = text.match(tokenPattern());
   if (leftover) {

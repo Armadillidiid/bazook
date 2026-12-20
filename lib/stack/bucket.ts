@@ -4,6 +4,12 @@ import type { Construct } from "constructs";
 import type { ResolvedConfig } from "../config/schema.ts";
 import { BUCKET_BUNDLE_ID, stackTags } from "./constants.ts";
 
+/**
+ * Creates the private, retained Lightsail bucket accessible only to the instance
+ * (no AWS keys). Object versioning and public overrides are disabled, the bucket
+ * depends on the instance, and RemovalPolicy.RETAIN preserves secrets/backups
+ * after stack destruction.
+ */
 export const createPrivateBucket = (
   scope: Construct,
   config: ResolvedConfig,

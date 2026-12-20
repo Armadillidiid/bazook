@@ -10,6 +10,12 @@ const openCodeUrl = (config: ResolvedConfig, publicIp: string): string =>
 const sshCommand = (region: string, publicIp: string): string =>
   `ssh -i ~/.ssh/${SSH_KEY_PREFIX}-${region}.pem ${SSH_USER}@${publicIp}`;
 
+/**
+ * Emits the six stack outputs: PublicIp, BucketName, Hostname, InstanceName,
+ * OpenCodeUrl, and SshCommand. OpenCodeUrl is https://<hostname> in auto TLS mode
+ * and http://<PublicIp> in http mode; SshCommand uses the regional Lightsail
+ * default key path and SSH_USER.
+ */
 export const createOutputs = (
   scope: Construct,
   config: ResolvedConfig,

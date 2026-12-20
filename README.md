@@ -45,13 +45,9 @@ for `hostname`, redirects HTTP to HTTPS, and reverse-proxies WebSocket/SSE
 traffic to the loopback OpenCode server. Caddy adds no authentication; OpenCode
 owns web auth and pairing.
 
-Deployment identity shared by the CDK stack, user-data tokens, and shell assets
-lives in `lib/deployment/constants.ts` (OpenCode port, `ubuntu` user/home, and
-OpenCode/`/opt/opencode` paths). Context validation lives under `lib/config/`,
-stack resource builders under `lib/stack/`, and user-data rendering under
-`lib/user-data/`. `assets/opencode-common.sh` is the single source for shared
-shell helpers: it is inlined into `bootstrap.sh` and installed for `update.sh`
-to source.
+Module responsibilities and code-level contracts (config defaults/validation,
+deployment identity, stack resources, user-data rendering) are documented in
+JSDoc at each module; see Layout for paths.
 
 ## Prerequisites
 
@@ -89,9 +85,9 @@ Every setting has a default in `lib/config/`. Override any current key with
 | `dnsMode`          | `manual`                             | `manual` (no DNS resources) or `route53` (create A record) |
 | `tlsMode`          | `auto`                               | `auto` (Caddy automatic HTTPS for `hostname`) or `http` (no-domain/IP-only plain HTTP on port 80) |
 | `hostedZoneId`    | none                                 | Required when `dnsMode=route53`; Route 53 hosted zone ID |
-| `recordName`      | `<hostname>`                         | Optional Route 53 record FQDN; validated in all modes, used only in `route53` mode |
-| `bucketName`       | `<instanceName>-<account>`           | Optional override; 3-63 lowercase letters/numbers/hyphens |
-| `backupRetentionDays` | `30`                              | Days to keep local and bucket backups; positive integer 1-3650 |
+| `recordName`      | `<hostname>`                         | Optional Route 53 record FQDN; used only in `route53` mode |
+| `bucketName`       | `<instanceName>-<account>`           | Optional override for the derived bucket name       |
+| `backupRetentionDays` | `30`                              | Days to keep local and bucket backups               |
 
 The default bucket name is deterministic, for example
 `bazook-611411462849`. The deploy prints six outputs: `PublicIp`,
@@ -132,10 +128,9 @@ pnpm deploy --profile <your-profile> \
   -c hostname=opencode.example.com -c recordName=opencode.example.com
 ```
 
-`hostedZoneId` is required and validated in Route 53 mode; a missing or
-malformed value fails synthesis. In manual mode, supplied `hostedZoneId` and
-`recordName` values are still validated but create no DNS resources and are
-ignored. The Route 53 record points the record name at the stack's static IP.
+`hostedZoneId` is required when `dnsMode=route53`. In `manual` mode no DNS
+resources are created and supplied DNS settings are ignored. The Route 53
+record points the record name at the stack's static IP.
 
 ## HTTPS and DNS
 
@@ -171,10 +166,8 @@ Caddy retries certificate issuance until DNS resolves to the static IP.
 ### Route 53 mode
 
 With `-c dnsMode=route53 -c hostedZoneId=Z...`, CDK creates one `A` record in
-the supplied hosted zone with name `recordName` (default `hostname`), TTL 300,
-and value equal to the static IP. The hosted zone itself is not managed; only
-the record is. The record name is emitted as a fully qualified name without
-duplicating the zone suffix.
+the supplied hosted zone with name `recordName` (default `hostname`) pointing
+at the static IP. The hosted zone itself is not managed; only the record is.
 
 ### Verify HTTPS and Caddy
 
@@ -197,9 +190,9 @@ verify configuration and synthesized templates.
 
 ## First boot and secrets
 
-Lightsail prepends its own `#!/bin/sh` script to user data, so the rendered
-user data is a POSIX-sh wrapper. It writes the bash bootstrap to
-`/usr/local/sbin/opencode-bootstrap.sh` and executes it with `/bin/bash`.
+Lightsail prepends its own `#!/bin/sh` prefix to user data, so the rendered
+user data uses a POSIX wrapper that launches the bash bootstrap (see
+`lib/user-data/` for the wrapper contract).
 
 During first boot the bootstrap:
 
@@ -226,13 +219,10 @@ During first boot the bootstrap:
    `--version <opencodeVersion> --no-modify-path`, producing
    `/home/ubuntu/.opencode/bin/opencode`. It verifies the installed version and
    adds `~/.opencode/bin` to the `ubuntu` user's `.profile` and `.bashrc`.
-9. Writes `/opt/opencode/bin/opencode-common.sh` (mode `0644`),
-   `/opt/opencode/bin/fetch-secrets.sh` (mode `0750`),
-   `/opt/opencode/bin/update.sh` (mode `0750`),
-   `/opt/opencode/bin/backup-sync.sh` (mode `0750`),
-   `/etc/systemd/system/opencode-secrets.service`,
-   `/etc/systemd/system/opencode.service`, and `/etc/caddy/Caddyfile`
-   (mode `0644`), plus `/etc/cron.d/opencode-backup` (mode `0644`).
+9. Writes the helper scripts under `/opt/opencode/bin/`, the systemd units
+   under `/etc/systemd/system/`, `/etc/caddy/Caddyfile` (for the configured
+   `tlsMode`), and `/etc/cron.d/opencode-backup`. Targets and modes come from
+   the user-data manifest (`lib/user-data/manifest.ts`).
 10. Validates the Caddyfile with
     `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, then
     reloads systemd, enables the OpenCode units, and starts

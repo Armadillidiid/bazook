@@ -1,3 +1,7 @@
+/**
+ * One quoted-heredoc file install. marker must not appear in content;
+ * markerError is thrown when it does.
+ */
 export interface HeredocWrite {
   readonly target: string;
   readonly marker: string;
@@ -9,6 +13,12 @@ export interface HeredocWrite {
   readonly trailingLines?: readonly string[];
 }
 
+/**
+ * Renders `cat > target <<'marker'` (quoted marker prevents shell expansion),
+ * strips one trailing newline from content, applies chmod mode, and optionally
+ * creates the 0755 parent directory plus leading/trailing commands. Throws
+ * markerError if content contains the marker, preventing early termination.
+ */
 export const writeHeredoc = ({
   target,
   marker,

@@ -1,3 +1,9 @@
+/**
+ * Stack-only infrastructure constants. Firewall ports are listed explicitly
+ * because specifying ports replaces Lightsail defaults; they open as inbound TCP
+ * to IPv4 and IPv6. Daily AutoSnapshot runs at 03:00 UTC, before the 04:30 UTC
+ * nightly backup. The bucket uses the small Lightsail bundle.
+ */
 import { PROJECT } from "../config/environment.ts";
 import { DEPLOYMENT } from "../deployment/constants.ts";
 
@@ -8,6 +14,7 @@ export const DNS_RECORD_TTL_MINUTES = 5;
 export const SSH_KEY_PREFIX = "LightsailDefaultKey";
 export const SSH_USER = DEPLOYMENT.user;
 
+/** Tags applied to every tagged stack resource (project, managed-by). */
 export const stackTags = (): Array<{ key: string; value: string }> => [
   { key: "project", value: PROJECT },
   { key: "managed-by", value: "cdk" },
