@@ -1,27 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { renderUserData } from "../lib/user-data.ts";
+import { extractInstalledFile, renderFixture } from "../helpers.ts";
 
-const script = renderUserData({
-  hostname: "test.example.com",
-  bucketName: "bazook-611411462849",
-  region: "eu-west-2",
-  opencodeVersion: "2.6.4",
-  backupRetentionDays: 30,
-  tlsMode: "auto",
-});
-
-const extractFetchSecrets = (userData: string): string => {
-  const startMarker = "cat > /opt/opencode/bin/fetch-secrets.sh <<'OPENCODE_FILE_EOF'\n";
-  const start = userData.indexOf(startMarker);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = start + startMarker.length;
-  const end = userData.indexOf("\nOPENCODE_FILE_EOF\n", bodyStart);
-  expect(end).toBeGreaterThan(bodyStart);
-  return userData.slice(bodyStart, end);
-};
+const script = renderFixture();
 
 describe("fetch-secrets.sh", () => {
-  const fetch = extractFetchSecrets(script);
+  const fetch = extractInstalledFile(script, "/opt/opencode/bin/fetch-secrets.sh");
 
   it("targets the private bucket, region, and secrets file", () => {
     expect(fetch).toContain('BUCKET="bazook-611411462849"');

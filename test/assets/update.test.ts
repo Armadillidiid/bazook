@@ -1,27 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { renderUserData } from "../lib/user-data.ts";
+import { extractInstalledFile, renderFixture } from "../helpers.ts";
 
-const script = renderUserData({
-  hostname: "test.example.com",
-  bucketName: "bazook-611411462849",
-  region: "eu-west-2",
-  opencodeVersion: "2.6.4",
-  backupRetentionDays: 30,
-  tlsMode: "auto",
-});
-
-const extractUpdate = (userData: string): string => {
-  const startMarker = "cat > /opt/opencode/bin/update.sh <<'OPENCODE_FILE_EOF'\n";
-  const start = userData.indexOf(startMarker);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = start + startMarker.length;
-  const end = userData.indexOf("\nOPENCODE_FILE_EOF\n", bodyStart);
-  expect(end).toBeGreaterThan(bodyStart);
-  return userData.slice(bodyStart, end);
-};
+const script = renderFixture();
 
 describe("update.sh", () => {
-  const update = extractUpdate(script);
+  const update = extractInstalledFile(script, "/opt/opencode/bin/update.sh");
 
   it("requires root and accepts an optional target version", () => {
     expect(update).toContain('if [ "$(id -u)" -ne 0 ]');

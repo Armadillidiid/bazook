@@ -1,33 +1,15 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { renderUserData } from "../lib/user-data.ts";
+import {
+  assertShellSyntax,
+  extractInstalledFile,
+  readAsset,
+  renderFixture,
+} from "../helpers.ts";
 
-const readAsset = (name: string): string =>
-  readFileSync(fileURLToPath(new URL(`../assets/${name}`, import.meta.url)), "utf8");
-
-const script = renderUserData({
-  hostname: "test.example.com",
-  bucketName: "bazook-611411462849",
-  region: "eu-west-2",
-  opencodeVersion: "2.6.4",
-  backupRetentionDays: 30,
-  tlsMode: "auto",
-});
-
-const extractBackup = (userData: string): string => {
-  const startMarker = "cat > /opt/opencode/bin/backup-sync.sh <<'OPENCODE_FILE_EOF'\n";
-  const start = userData.indexOf(startMarker);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = start + startMarker.length;
-  const end = userData.indexOf("\nOPENCODE_FILE_EOF\n", bodyStart);
-  expect(end).toBeGreaterThan(bodyStart);
-  return userData.slice(bodyStart, end);
-};
+const script = renderFixture();
 
 describe("backup-sync.sh", () => {
-  const backup = extractBackup(script);
+  const backup = extractInstalledFile(script, "/opt/opencode/bin/backup-sync.sh");
 
   it("targets the bucket, region, retention, backup directory, and log file", () => {
     expect(backup).toContain('BUCKET="bazook-611411462849"');
@@ -153,9 +135,7 @@ describe("backup-sync.sh", () => {
   });
 
   it("runs under bash syntax checks and has no unresolved placeholders", () => {
-    const result = spawnSync("bash", ["-n"], { input: backup, encoding: "utf8" });
-    if (result.error) throw result.error;
-    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
+    assertShellSyntax("bash", backup);
     expect(backup.match(/__[A-Z_]+__/g) ?? []).toEqual([]);
   });
 });

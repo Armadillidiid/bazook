@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ENVIRONMENT } from "../lib/constant.ts";
-import { envConfig, loadConfig } from "../lib/config.ts";
+import { ENVIRONMENT, envConfig } from "../../lib/config/environment.ts";
+import { loadConfig } from "../../lib/config/load-config.ts";
 
 const reader = (values: Record<string, unknown>) => (key: string) => values[key];
 
 describe("loadConfig", () => {
-  it("returns the defaults when no context is set", () => {
+  it("returns the resolved defaults when no context is set", () => {
     const config = loadConfig(reader({}));
     expect(config).toEqual({
       hostname: "opencode.akronrealty.co",
@@ -14,13 +14,13 @@ describe("loadConfig", () => {
       blueprintId: "ubuntu_24_04",
       availabilityZone: "eu-west-2a",
       opencodeVersion: "2.6.4",
-      dnsMode: "manual",
+      region: "eu-west-2",
+      dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "opencode.akronrealty.co",
+      bucketName: "bazook-611411462849",
       backupRetentionDays: 30,
     });
-    expect(config.hostedZoneId).toBeUndefined();
-    expect(config.bucketName).toBeUndefined();
   });
 
   it("keeps the existing production account and region", () => {
@@ -48,11 +48,36 @@ describe("loadConfig", () => {
       blueprintId: "ubuntu_22_04",
       availabilityZone: "eu-west-2b",
       opencodeVersion: "2.7.0",
-      dnsMode: "manual",
+      region: "eu-west-2",
+      dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "test.example.com",
+      bucketName: "custom-box-611411462849",
       backupRetentionDays: 30,
     });
+  });
+
+  it("falls back for missing, null, and empty string values", () => {
+    const config = loadConfig(
+      reader({
+        hostname: "",
+        instanceName: null,
+        bundleId: undefined,
+        blueprintId: "",
+        availabilityZone: null,
+        opencodeVersion: null,
+        dnsMode: "",
+        tlsMode: null,
+      }),
+    );
+    expect(config.hostname).toBe("opencode.akronrealty.co");
+    expect(config.instanceName).toBe("bazook");
+    expect(config.bundleId).toBe("medium_3_0");
+    expect(config.blueprintId).toBe("ubuntu_24_04");
+    expect(config.availabilityZone).toBe("eu-west-2a");
+    expect(config.opencodeVersion).toBe("2.6.4");
+    expect(config.dns).toEqual({ mode: "manual" });
+    expect(config.tlsMode).toBe("auto");
   });
 
   it("accepts numeric and numeric-string backup retention overrides", () => {
@@ -79,7 +104,9 @@ describe("loadConfig", () => {
       true,
       {},
     ]) {
-      expect(() => loadConfig(reader({ backupRetentionDays }))).toThrow(/backupRetentionDays/);
+      expect(() => loadConfig(reader({ backupRetentionDays }))).toThrow(
+        /Context "backupRetentionDays"/,
+      );
     }
   });
 
@@ -92,22 +119,21 @@ describe("loadConfig", () => {
         recordName: "box.example.com",
       }),
     );
-    expect(config.dnsMode).toBe("route53");
-    expect(config.hostedZoneId).toBe("Z1234567890ABC");
+    expect(config.dns).toEqual({ mode: "route53", hostedZoneId: "Z1234567890ABC" });
     expect(config.recordName).toBe("box.example.com");
   });
 
   it("defaults the record name to the configured hostname", () => {
     const config = loadConfig(reader({ hostname: "box.example.com" }));
     expect(config.recordName).toBe("box.example.com");
-    expect(loadConfig(reader({ hostname: "box.example.com", recordName: "app.example.com" })).recordName).toBe(
-      "app.example.com",
-    );
+    expect(
+      loadConfig(reader({ hostname: "box.example.com", recordName: "app.example.com" })).recordName,
+    ).toBe("app.example.com");
   });
 
   it("rejects unknown DNS modes", () => {
     for (const dnsMode of ["cloudflare", "Route53", "automatic", "MANUAL"]) {
-      expect(() => loadConfig(reader({ dnsMode }))).toThrow(/dnsMode/);
+      expect(() => loadConfig(reader({ dnsMode }))).toThrow(/Context "dnsMode"/);
     }
     expect(() => loadConfig(reader({ dnsMode: 42 }))).toThrow(/dnsMode/);
   });
@@ -120,26 +146,33 @@ describe("loadConfig", () => {
 
   it("rejects unknown TLS modes", () => {
     for (const tlsMode of ["https", "AUTO", "HTTP", "letsencrypt", "none"]) {
-      expect(() => loadConfig(reader({ tlsMode }))).toThrow(/tlsMode/);
+      expect(() => loadConfig(reader({ tlsMode }))).toThrow(/Context "tlsMode"/);
     }
     expect(() => loadConfig(reader({ tlsMode: 42 }))).toThrow(/tlsMode/);
     expect(() => loadConfig(reader({ tlsMode: true }))).toThrow(/tlsMode/);
   });
 
   it("requires a hosted zone id in Route 53 mode", () => {
-    expect(() =>
-      loadConfig(reader({ dnsMode: "route53", hostedZoneId: "" })),
-    ).toThrow(/hostedZoneId.*required.*route53/);
+    expect(() => loadConfig(reader({ dnsMode: "route53", hostedZoneId: "" }))).toThrow(
+      /Context "hostedZoneId".*required.*route53/,
+    );
     expect(() => loadConfig(reader({ dnsMode: "route53" }))).toThrow(/hostedZoneId/);
   });
 
   it("rejects malformed hosted zone ids in both DNS modes", () => {
-    for (const hostedZoneId of ["Z", "1234567890ABC", "z1234567890abc", "Z123/abc", "/hostedzone/Z123", "Z123 abc"]) {
+    for (const hostedZoneId of [
+      "Z",
+      "1234567890ABC",
+      "z1234567890abc",
+      "Z123/abc",
+      "/hostedzone/Z123",
+      "Z123 abc",
+    ]) {
       expect(() => loadConfig(reader({ dnsMode: "route53", hostedZoneId }))).toThrow(
-        /hostedZoneId/,
+        /Context "hostedZoneId"/,
       );
       expect(() => loadConfig(reader({ dnsMode: "manual", hostedZoneId }))).toThrow(
-        /hostedZoneId/,
+        /Context "hostedZoneId"/,
       );
     }
     expect(() => loadConfig(reader({ hostedZoneId: 123 }))).toThrow(/hostedZoneId/);
@@ -154,7 +187,7 @@ describe("loadConfig", () => {
       "app_example.com",
       "app.example.com/path",
     ]) {
-      expect(() => loadConfig(reader({ recordName }))).toThrow(/recordName/);
+      expect(() => loadConfig(reader({ recordName }))).toThrow(/Context "recordName"/);
     }
     expect(() => loadConfig(reader({ recordName: 42 }))).toThrow(/recordName/);
   });
@@ -167,28 +200,32 @@ describe("loadConfig", () => {
         recordName: "box.example.com",
       }),
     );
-    expect(config.dnsMode).toBe("manual");
-    expect(config.hostedZoneId).toBe("Z1234567890ABC");
+    expect(config.dns).toEqual({ mode: "manual" });
     expect(config.recordName).toBe("box.example.com");
   });
 
   it("rejects a hostname with a scheme", () => {
     expect(() => loadConfig(reader({ hostname: "https://opencode.example.com" }))).toThrow(
-      /hostname/,
+      /Context "hostname"/,
     );
   });
 
   it("rejects an invalid instance name", () => {
-    expect(() => loadConfig(reader({ instanceName: "Not_Valid" }))).toThrow(/instanceName/);
+    expect(() => loadConfig(reader({ instanceName: "Not_Valid" }))).toThrow(
+      /Context "instanceName"/,
+    );
   });
 
   it("rejects malformed bundle and blueprint ids", () => {
-    expect(() => loadConfig(reader({ bundleId: "medium" }))).toThrow(/bundleId/);
-    expect(() => loadConfig(reader({ blueprintId: "ubuntu 24.04" }))).toThrow(/blueprintId/);
+    expect(() => loadConfig(reader({ bundleId: "medium" }))).toThrow(/Context "bundleId"/);
+    expect(() => loadConfig(reader({ blueprintId: "ubuntu 24.04" }))).toThrow(
+      /Context "blueprintId"/,
+    );
   });
 
   it("rejects a non-string context value", () => {
-    expect(() => loadConfig(reader({ bundleId: 42 }))).toThrow(/bundleId/);
+    expect(() => loadConfig(reader({ bundleId: 42 }))).toThrow(/Context "bundleId"/);
+    expect(() => loadConfig(reader({ hostname: 42 }))).toThrow(/Context "hostname"/);
   });
 
   it("accepts prerelease OpenCode version overrides", () => {
@@ -207,33 +244,56 @@ describe("loadConfig", () => {
       "2.6.4;rm",
       "",
     ]) {
-      expect(() => loadConfig(reader({ opencodeVersion }))).toThrow(/opencodeVersion/);
+      expect(() => loadConfig(reader({ opencodeVersion }))).toThrow(
+        /Context "opencodeVersion"/,
+      );
     }
   });
 
   it("rejects a non-string OpenCode version override", () => {
-    expect(() => loadConfig(reader({ opencodeVersion: 264 }))).toThrow(/opencodeVersion/);
+    expect(() => loadConfig(reader({ opencodeVersion: 264 }))).toThrow(/Context "opencodeVersion"/);
   });
 
   it("rejects an availability zone outside the production region", () => {
     expect(() => loadConfig(reader({ availabilityZone: "us-east-1a" }))).toThrow(
-      /availabilityZone/,
+      /Context "availabilityZone"/,
+    );
+  });
+
+  it("resolves the deployment region and account-scoped default bucket name", () => {
+    expect(loadConfig(reader({})).region).toBe("eu-west-2");
+    expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
+      "custom-box-611411462849",
     );
   });
 
   it("accepts a valid bucket name override", () => {
-    expect(loadConfig(reader({ bucketName: "my-opencode-bucket-01" })).bucketName).toBe(
-      "my-opencode-bucket-01",
-    );
+    const config = loadConfig(reader({ bucketName: "my-opencode-bucket-01" }));
+    expect(config.bucketName).toBe("my-opencode-bucket-01");
   });
 
   it("rejects invalid bucket name overrides", () => {
-    for (const bucketName of ["ab", "Uppercase-Bucket", "has_underscore", "-leading", "trailing-", "a".repeat(64)]) {
-      expect(() => loadConfig(reader({ bucketName }))).toThrow(/bucketName/);
+    for (const bucketName of [
+      "ab",
+      "Uppercase-Bucket",
+      "has_underscore",
+      "-leading",
+      "trailing-",
+      "a".repeat(64),
+    ]) {
+      expect(() => loadConfig(reader({ bucketName }))).toThrow(/Context "bucketName"/);
     }
   });
 
   it("rejects a non-string bucket name override", () => {
-    expect(() => loadConfig(reader({ bucketName: 42 }))).toThrow(/bucketName/);
+    expect(() => loadConfig(reader({ bucketName: 42 }))).toThrow(/Context "bucketName"/);
+  });
+
+  it("rejects a derived bucket name that is too long", () => {
+    const instanceName = "a".repeat(60);
+    expect(() => loadConfig(reader({ instanceName }))).toThrow(/Context "bucketName"/);
+    expect(loadConfig(reader({ instanceName, bucketName: "custom-bucket-123" })).bucketName).toBe(
+      "custom-bucket-123",
+    );
   });
 });

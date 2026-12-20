@@ -1,46 +1,16 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { compressUserData, renderUserData } from "../lib/user-data.ts";
-
-const values = {
-  hostname: "test.example.com",
-  bucketName: "bazook-611411462849",
-  region: "eu-west-2",
-  opencodeVersion: "2.6.4",
-  backupRetentionDays: 30,
-  tlsMode: "auto" as const,
-};
-
-const readAsset = (name: string): string =>
-  readFileSync(fileURLToPath(new URL(`../assets/${name}`, import.meta.url)), "utf8");
-
-const assertSyntax = (shell: string, script: string): void => {
-  const result = spawnSync(shell, ["-n"], { input: script, encoding: "utf8" });
-  if (result.error) throw result.error;
-  expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
-};
-
-const sectionAfter = (text: string, startMarker: string, endMarker: string): string => {
-  const start = text.indexOf(startMarker);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = start + startMarker.length;
-  const end = text.indexOf(endMarker, bodyStart);
-  expect(end).toBeGreaterThan(bodyStart);
-  return text.slice(bodyStart, end);
-};
-
-const extractBootstrap = (script: string): string =>
-  sectionAfter(
-    script,
-    "cat > /usr/local/sbin/opencode-bootstrap.sh <<'OPENCODE_BOOTSTRAP_EOF'\n",
-    "\nOPENCODE_BOOTSTRAP_EOF\n",
-  );
+import { compressUserData } from "../../lib/user-data.ts";
+import {
+  assertShellSyntax,
+  extractBootstrap,
+  extractInstalledFile,
+  readAsset,
+  renderFixture,
+} from "../helpers.ts";
 
 describe("renderUserData", () => {
-  const script = renderUserData(values);
+  const script = renderFixture();
 
   it("survives the Lightsail sh prefix by handing a strict bash script to bash", () => {
     const lightsailPrefix = "#!/bin/sh\necho Lightsail: Starting Instance Initialization.\n\n";
@@ -68,7 +38,7 @@ describe("renderUserData", () => {
   });
 
   it("supports an overridden OpenCode version", () => {
-    const custom = renderUserData({ ...values, opencodeVersion: "2.7.0" });
+    const custom = renderFixture({ opencodeVersion: "2.7.0" });
     expect(custom).toContain('--version "2.7.0"');
     expect(custom).not.toContain('--version "2.6.4"');
     expect(custom.match(/__[A-Z_]+__/g) ?? []).toEqual([]);
@@ -77,7 +47,7 @@ describe("renderUserData", () => {
   it("substitutes backup retention into the backup script", () => {
     expect(script).toContain('RETENTION_DAYS="${RETENTION_DAYS:-30}"');
     expect(script).not.toContain("__BACKUP_RETENTION_DAYS__");
-    const custom = renderUserData({ ...values, backupRetentionDays: 7 });
+    const custom = renderFixture({ backupRetentionDays: 7 });
     expect(custom).toContain('RETENTION_DAYS="${RETENTION_DAYS:-7}"');
     expect(custom).not.toContain('RETENTION_DAYS="${RETENTION_DAYS:-30}"');
     expect(custom.match(/__[A-Z_]+__/g) ?? []).toEqual([]);
@@ -89,7 +59,7 @@ describe("renderUserData", () => {
 
   it("rejects unresolved placeholder tokens", () => {
     expect(() =>
-      renderUserData({ ...values, hostname: "test.__LEFTOVER__.example.com" }),
+      renderFixture({ hostname: "test.__LEFTOVER__.example.com" }),
     ).toThrow(/Unreplaced user-data tokens: __LEFTOVER__/);
   });
 
@@ -281,12 +251,8 @@ describe("renderUserData", () => {
   });
 
   it("renders a plain HTTP port 80 catch-all Caddyfile in http TLS mode", () => {
-    const httpScript = renderUserData({ ...values, tlsMode: "http" });
-    const caddyfile = sectionAfter(
-      httpScript,
-      "cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n",
-      "\nOPENCODE_FILE_EOF\n",
-    );
+    const httpScript = renderFixture({ tlsMode: "http" });
+    const caddyfile = extractInstalledFile(httpScript, "/etc/caddy/Caddyfile");
     expect(caddyfile).toBe(
       [
         "# No-domain/IP-only mode: serve plain HTTP on port 80 without certificates",
@@ -305,11 +271,7 @@ describe("renderUserData", () => {
   });
 
   it("renders the hostname HTTPS Caddyfile in auto TLS mode", () => {
-    const caddyfile = sectionAfter(
-      script,
-      "cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n",
-      "\nOPENCODE_FILE_EOF\n",
-    );
+    const caddyfile = extractInstalledFile(script, "/etc/caddy/Caddyfile");
     expect(caddyfile).toBe(
       [
         "# Caddy automatically obtains/renews Let's Encrypt certificates for this site",
@@ -391,23 +353,16 @@ describe("renderUserData", () => {
     expect(bootstrapTarget).toBe("/usr/local/sbin/opencode-bootstrap.sh");
     expect(stubPath).not.toBe(bootstrapTarget);
     expect(decodedWrapper).toContain("exec /bin/bash /usr/local/sbin/opencode-bootstrap.sh");
-    assertSyntax("sh", compressed);
+    assertShellSyntax("sh", compressed);
   });
 
   it("passes shell syntax checks for assets and rendered wrapper and bootstrap", () => {
-    assertSyntax("bash", readAsset("bootstrap.sh"));
-    assertSyntax("bash", readAsset("fetch-secrets.sh"));
-    assertSyntax("bash", readAsset("update.sh"));
-    assertSyntax("bash", readAsset("backup-sync.sh"));
-    assertSyntax("sh", script);
-    assertSyntax("bash", extractBootstrap(script));
-    assertSyntax(
-      "bash",
-      sectionAfter(
-        script,
-        "cat > /opt/opencode/bin/update.sh <<'OPENCODE_FILE_EOF'\n",
-        "\nOPENCODE_FILE_EOF\n",
-      ),
-    );
+    assertShellSyntax("bash", readAsset("bootstrap.sh"));
+    assertShellSyntax("bash", readAsset("fetch-secrets.sh"));
+    assertShellSyntax("bash", readAsset("update.sh"));
+    assertShellSyntax("bash", readAsset("backup-sync.sh"));
+    assertShellSyntax("sh", script);
+    assertShellSyntax("bash", extractBootstrap(script));
+    assertShellSyntax("bash", extractInstalledFile(script, "/opt/opencode/bin/update.sh"));
   });
 });

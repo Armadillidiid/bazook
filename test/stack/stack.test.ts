@@ -1,19 +1,9 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { gunzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadConfig } from "../lib/config.ts";
-import { BazookLightsailStack } from "../lib/stack.ts";
-
-const decodeUserData = (raw: unknown): string => {
-  expect(typeof raw).toBe("string");
-  const userData = raw as string;
-  const match = userData.match(
-    /^#!\/bin\/sh\nset -eu\necho '([A-Za-z0-9+/=]+)' \| base64 -d \| gzip -dc > \/usr\/local\/sbin\/opencode-user-data\.sh\nchmod 0700 \/usr\/local\/sbin\/opencode-user-data\.sh\nexec \/bin\/sh \/usr\/local\/sbin\/opencode-user-data\.sh\n$/,
-  );
-  if (!match) return userData;
-  return gunzipSync(Buffer.from(match[1]!, "base64")).toString("utf8");
-};
+import { loadConfig } from "../../lib/config/load-config.ts";
+import { BazookLightsailStack } from "../../lib/stack.ts";
+import { decodeUserData, extractInstalledFile } from "../helpers.ts";
 
 describe("BazookLightsailStack", () => {
   let template: Template;
@@ -334,12 +324,7 @@ describe("BazookLightsailStack", () => {
     const userData = decodeUserData(
       Object.values(httpMode.findResources("AWS::Lightsail::Instance"))[0]?.Properties.UserData,
     );
-    const start = userData.indexOf("cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n");
-    expect(start).toBeGreaterThanOrEqual(0);
-    const bodyStart = start + "cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n".length;
-    const end = userData.indexOf("\nOPENCODE_FILE_EOF\n", bodyStart);
-    expect(end).toBeGreaterThan(bodyStart);
-    const caddyfile = userData.slice(bodyStart, end);
+    const caddyfile = extractInstalledFile(userData, "/etc/caddy/Caddyfile");
     expect(caddyfile).toContain(":80 {");
     expect(caddyfile).toContain("reverse_proxy 127.0.0.1:49374 {");
     expect(caddyfile).toContain("flush_interval -1");
@@ -363,6 +348,6 @@ describe("BazookLightsailStack", () => {
           config: loadConfig((key) => ({ instanceName: "a".repeat(60) })[key]),
           env: { account: "611411462849", region: "eu-west-2" },
         }),
-    ).toThrow(/bucketName/);
+    ).toThrow(/Context "bucketName"/);
   });
 });
