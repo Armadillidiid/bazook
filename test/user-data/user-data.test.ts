@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { compressUserData } from "../../lib/user-data.ts";
+import { compressUserData } from "../../lib/user-data/compress.ts";
 import {
   assertShellSyntax,
   extractBootstrap,

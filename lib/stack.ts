@@ -4,7 +4,8 @@ import { ARecord, HostedZone, RecordTarget } from "aws-cdk-lib/aws-route53";
 import type { Construct } from "constructs";
 import { PROJECT } from "./config/environment.ts";
 import type { ResolvedConfig } from "./config/schema.ts";
-import { compressUserData, renderUserData } from "./user-data.ts";
+import { compressUserData } from "./user-data/compress.ts";
+import { renderUserData } from "./user-data/render.ts";
 
 export interface BazookLightsailStackProps extends StackProps {
   config: ResolvedConfig;
@@ -29,16 +30,7 @@ export class BazookLightsailStack extends Stack {
       blueprintId: config.blueprintId,
       bundleId: config.bundleId,
       availabilityZone: config.availabilityZone,
-      userData: compressUserData(
-        renderUserData({
-          hostname: config.hostname,
-          bucketName,
-          region: config.region,
-          opencodeVersion: config.opencodeVersion,
-          backupRetentionDays: config.backupRetentionDays,
-          tlsMode: config.tlsMode,
-        }),
-      ),
+      userData: compressUserData(renderUserData(config)),
       addOns: [
         {
           addOnType: "AutoSnapshot",

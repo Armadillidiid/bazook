@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { expect } from "vitest";
-import { renderUserData, type UserDataValues } from "../lib/user-data.ts";
+import { renderUserData } from "../lib/user-data/render.ts";
+import type { UserDataValues } from "../lib/user-data/types.ts";
 
 export const USER_DATA_FIXTURE: UserDataValues = {
   hostname: "test.example.com",
