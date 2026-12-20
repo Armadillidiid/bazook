@@ -1,7 +1,7 @@
 # No-domain/IP-only mode: serve plain HTTP on port 80 without certificates
 # or hostname matching, and reverse-proxy to loopback OpenCode.
 :80 {
-	reverse_proxy 127.0.0.1:49374 {
+	reverse_proxy 127.0.0.1:__OPENCODE_PORT__ {
 		# Stream WebSocket and SSE responses without response buffering.
 		flush_interval -1
 	}

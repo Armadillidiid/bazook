@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { DEPLOYMENT } from "../../lib/deployment/constants.ts";
 import {
   assertShellSyntax,
   extractInstalledFile,
-  readAsset,
   renderFixture,
 } from "../helpers.ts";
 
@@ -141,15 +141,15 @@ describe("backup-sync.sh", () => {
 });
 
 describe("opencode-backup.cron", () => {
-  const cron = readAsset("opencode-backup.cron");
+  const cron = extractInstalledFile(script, "/etc/cron.d/opencode-backup");
 
   it("runs nightly at 04:30 UTC as root after the 03:00 UTC AutoSnapshot", () => {
     expect(cron).toContain("SHELL=/bin/bash");
     expect(cron).toContain(
       "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     );
-    expect(cron).toContain("30 4 * * * root /opt/opencode/bin/backup-sync.sh\n");
-    expect(cron.endsWith("\n")).toBe(true);
+    expect(cron).toContain(`30 4 * * * root ${DEPLOYMENT.binDir}/backup-sync.sh`);
+    expect(cron).not.toMatch(/__[A-Z_]+__/g);
     expect(script).toContain("cat > /etc/cron.d/opencode-backup <<'OPENCODE_FILE_EOF'");
     expect(script).toContain("chmod 0644 /etc/cron.d/opencode-backup");
   });

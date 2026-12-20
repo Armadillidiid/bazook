@@ -1,7 +1,7 @@
 # Caddy automatically obtains/renews Let's Encrypt certificates for this site
 # address, listens publicly on TCP 80 and 443, and redirects HTTP to HTTPS.
 __HOSTNAME__ {
-	reverse_proxy 127.0.0.1:49374 {
+	reverse_proxy 127.0.0.1:__OPENCODE_PORT__ {
 		# Stream WebSocket and SSE responses without response buffering.
 		flush_interval -1
 	}

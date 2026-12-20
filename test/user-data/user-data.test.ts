@@ -1,5 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { DEPLOYMENT } from "../../lib/deployment/constants.ts";
 import { compressUserData } from "../../lib/user-data/compress.ts";
 import {
   assertShellSyntax,
@@ -73,6 +74,7 @@ describe("renderUserData", () => {
   it("writes the required scripts and systemd units with restrictive modes", () => {
     for (const target of [
       "/opt/opencode/bin/fetch-secrets.sh",
+      "/opt/opencode/bin/opencode-common.sh",
       "/opt/opencode/bin/update.sh",
       "/opt/opencode/bin/backup-sync.sh",
       "/etc/systemd/system/opencode-secrets.service",
@@ -83,6 +85,7 @@ describe("renderUserData", () => {
       expect(script).toContain(`cat > ${target} <<'OPENCODE_FILE_EOF'`);
     }
     expect(script).toContain("chmod 0750 /opt/opencode/bin/fetch-secrets.sh");
+    expect(script).toContain("chmod 0644 /opt/opencode/bin/opencode-common.sh");
     expect(script).toContain("chmod 0750 /opt/opencode/bin/update.sh");
     expect(script).toContain("chmod 0750 /opt/opencode/bin/backup-sync.sh");
     expect(script).toContain("chmod 0644 /etc/systemd/system/opencode-secrets.service");
@@ -140,9 +143,15 @@ describe("renderUserData", () => {
     expect(bootstrap).toContain(
       'as_ubuntu "${opencode_bin}" service set password "${OPENCODE_PASSWORD}"',
     );
-    expect(bootstrap).toContain(
-      "awk '/^OPENCODE_PASSWORD=/{sub(/^OPENCODE_PASSWORD=/, \"\"); print; exit}' /opt/opencode/secrets.env",
-    );
+    {
+      const helper = extractInstalledFile(script, DEPLOYMENT.commonScriptPath);
+      expect(helper).toContain(
+        "awk '/^OPENCODE_PASSWORD=/{sub(/^OPENCODE_PASSWORD=/, \"\"); print; exit}' \"${file}\"",
+      );
+      expect(bootstrap).toContain(
+        'OPENCODE_PASSWORD="$(read_opencode_password "/opt/opencode/secrets.env")"',
+      );
+    }
     expect(bootstrap.indexOf("systemctl start opencode-secrets.service")).toBeLessThan(
       bootstrap.indexOf("service set hostname 127.0.0.1"),
     );
@@ -158,10 +167,16 @@ describe("renderUserData", () => {
     expect(script).toContain("systemctl enable opencode.service");
     expect(script).toContain("systemctl start opencode.service");
     expect(script).toContain("systemctl restart opencode.service");
-    expect(script).toContain(
-      'curl -fsS --max-time 5 --user "opencode:${password}" http://127.0.0.1:49374/api/info',
-    );
-    expect(script).toContain('for attempt in $(seq 1 "${attempts}")');
+    {
+      const helper = extractInstalledFile(script, DEPLOYMENT.commonScriptPath);
+      expect(helper).toContain(
+        `HEALTH_URL="http://127.0.0.1:${DEPLOYMENT.port}/api/info"`,
+      );
+      expect(helper).toContain(
+        'curl -fsS --max-time 5 --user "opencode:${password}" "${HEALTH_URL}"',
+      );
+      expect(helper).toContain('for attempt in $(seq 1 "${attempts}")');
+    }
     expect(script).toContain('if ! wait_for_health "${OPENCODE_PASSWORD}"');
     expect(script).toContain("journalctl -u opencode.service -n 100 --no-pager");
   });
@@ -335,6 +350,21 @@ describe("renderUserData", () => {
     );
   });
 
+  it("inlines the shared helper into bootstrap and installs it for update", () => {
+    const bootstrap = extractBootstrap(script);
+    const helper = extractInstalledFile(script, DEPLOYMENT.commonScriptPath);
+    expect(bootstrap).toContain(helper);
+    expect(bootstrap).not.toContain("__COMMON_HELPERS__");
+    const inline = bootstrap.slice(0, bootstrap.indexOf("cat > "));
+    expect(inline.match(/as_ubuntu\(\)/g)).toHaveLength(1);
+    expect(inline.match(/opencode_version\(\)/g)).toHaveLength(1);
+    expect(inline.match(/read_opencode_password\(\)/g)).toHaveLength(1);
+    expect(inline.match(/wait_for_health\(\)/g)).toHaveLength(1);
+    expect(script).toContain(
+      `cat > ${DEPLOYMENT.commonScriptPath} <<'OPENCODE_FILE_EOF'`,
+    );
+  });
+
   it("compresses behind a stub that never overwrites its own executing file", () => {
     const compressed = compressUserData(script);
     expect(Buffer.byteLength(compressed, "utf8")).toBeLessThanOrEqual(16 * 1024);
@@ -360,9 +390,14 @@ describe("renderUserData", () => {
     assertShellSyntax("bash", readAsset("bootstrap.sh"));
     assertShellSyntax("bash", readAsset("fetch-secrets.sh"));
     assertShellSyntax("bash", readAsset("update.sh"));
+    assertShellSyntax("bash", readAsset("opencode-common.sh"));
     assertShellSyntax("bash", readAsset("backup-sync.sh"));
     assertShellSyntax("sh", script);
     assertShellSyntax("bash", extractBootstrap(script));
     assertShellSyntax("bash", extractInstalledFile(script, "/opt/opencode/bin/update.sh"));
+    assertShellSyntax(
+      "bash",
+      extractInstalledFile(script, DEPLOYMENT.commonScriptPath),
+    );
   });
 });

@@ -3,6 +3,8 @@ import {
   BOOTSTRAP_ASSET,
   BOOTSTRAP_MARKER,
   BOOTSTRAP_PATH,
+  COMMON_HELPER_ASSET,
+  COMMON_HELPERS_PLACEHOLDER,
   FILE_MARKER,
   FILES_PLACEHOLDER,
 } from "./constants.ts";
@@ -45,8 +47,17 @@ export const renderUserData = (values: UserDataValues): string => {
   if (!bootstrapSource.includes(FILES_PLACEHOLDER)) {
     throw new Error("bootstrap.sh is missing the file placeholder");
   }
+  if (!bootstrapSource.includes(COMMON_HELPERS_PLACEHOLDER)) {
+    throw new Error("bootstrap.sh is missing the common helpers placeholder");
+  }
+  const commonHelpers = readAsset(COMMON_HELPER_ASSET);
   const files = INSTALLED_FILES.map((file) => renderInstalledFile(file, values)).join("\n");
-  const rendered = substituteTokens(bootstrapSource.replace(FILES_PLACEHOLDER, files), values);
+  const rendered = substituteTokens(
+    bootstrapSource
+      .replace(COMMON_HELPERS_PLACEHOLDER, commonHelpers)
+      .replace(FILES_PLACEHOLDER, files),
+    values,
+  );
   assertNoResidualTokens(rendered);
   return wrapForLightsail(rendered);
 };

@@ -6,11 +6,11 @@ BUCKET="__BUCKET__"
 REGION="__REGION__"
 RETENTION_DAYS="${RETENTION_DAYS:-__BACKUP_RETENTION_DAYS__}"
 DRY_RUN="${DRY_RUN:-0}"
-DB_PATH="${DB_PATH:-/home/ubuntu/.local/share/opencode/opencode.db}"
-CONFIG_DIR="${CONFIG_DIR:-/home/ubuntu/.config/opencode}"
-BACKUP_DIR="${BACKUP_DIR:-/opt/opencode/backups}"
+DB_PATH="${DB_PATH:-__OPENCODE_DB_PATH__}"
+CONFIG_DIR="${CONFIG_DIR:-__OPENCODE_CONFIG_DIR__}"
+BACKUP_DIR="${BACKUP_DIR:-__OPENCODE_BACKUP_DIR__}"
 PREFIX="backups/"
-LOG="/var/log/opencode-backup.log"
+LOG="__OPENCODE_BACKUP_LOG__"
 
 log() { printf '%s [backup] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "${LOG}"; }
 fail() {

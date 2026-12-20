@@ -4,7 +4,7 @@ set -euo pipefail
 BUCKET="__BUCKET__"
 REGION="__REGION__"
 KEY="secrets.env"
-TARGET="/opt/opencode/secrets.env"
+TARGET="__OPENCODE_SECRETS_PATH__"
 OBJECT="s3://${BUCKET}/${KEY}"
 ATTEMPTS=40
 SLEEP_SECONDS=15

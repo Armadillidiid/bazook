@@ -1,4 +1,4 @@
 # Nightly OpenCode state backup at 04:30 UTC, after the 03:00 UTC AutoSnapshot.
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-30 4 * * * root /opt/opencode/bin/backup-sync.sh
+30 4 * * * root __OPENCODE_BIN_DIR__/backup-sync.sh

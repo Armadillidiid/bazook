@@ -45,6 +45,14 @@ for `hostname`, redirects HTTP to HTTPS, and reverse-proxies WebSocket/SSE
 traffic to the loopback OpenCode server. Caddy adds no authentication; OpenCode
 owns web auth and pairing.
 
+Deployment identity shared by the CDK stack, user-data tokens, and shell assets
+lives in `lib/deployment/constants.ts` (OpenCode port, `ubuntu` user/home, and
+OpenCode/`/opt/opencode` paths). Context validation lives under `lib/config/`,
+stack resource builders under `lib/stack/`, and user-data rendering under
+`lib/user-data/`. `assets/opencode-common.sh` is the single source for shared
+shell helpers: it is inlined into `bootstrap.sh` and installed for `update.sh`
+to source.
+
 ## Prerequisites
 
 - Node.js 24 and pnpm 11
@@ -218,7 +226,8 @@ During first boot the bootstrap:
    `--version <opencodeVersion> --no-modify-path`, producing
    `/home/ubuntu/.opencode/bin/opencode`. It verifies the installed version and
    adds `~/.opencode/bin` to the `ubuntu` user's `.profile` and `.bashrc`.
-9. Writes `/opt/opencode/bin/fetch-secrets.sh` (mode `0750`),
+9. Writes `/opt/opencode/bin/opencode-common.sh` (mode `0644`),
+   `/opt/opencode/bin/fetch-secrets.sh` (mode `0750`),
    `/opt/opencode/bin/update.sh` (mode `0750`),
    `/opt/opencode/bin/backup-sync.sh` (mode `0750`),
    `/etc/systemd/system/opencode-secrets.service`,
@@ -550,11 +559,12 @@ sudo /opt/opencode/bin/update.sh
 sudo /opt/opencode/bin/update.sh 2.6.4
 ```
 
-The script checks root, reads `OPENCODE_PASSWORD` from
-`/opt/opencode/secrets.env`, verifies the curl-layout binary at
-`/home/ubuntu/.opencode/bin/opencode`, and runs `opencode upgrade` as
-`ubuntu` with the correct `HOME` and `PATH` so the curl install method is
-detected. It verifies the resulting version, restarts `opencode.service`,
+The script sources the installed shared helper
+`/opt/opencode/bin/opencode-common.sh`, checks root, reads
+`OPENCODE_PASSWORD` from `/opt/opencode/secrets.env`, verifies the
+curl-layout binary at `/home/ubuntu/.opencode/bin/opencode`, and runs
+`opencode upgrade` as `ubuntu` with the correct `HOME` and `PATH` so the
+curl install method is detected. It verifies the resulting version, restarts `opencode.service`,
 polls the authenticated `/api/info` endpoint with a timeout, and exits
 non-zero with unit status and journal hints on failure.
 
@@ -651,20 +661,35 @@ bucket still exist reuses the existing `secrets.env`.
 ## Layout
 
 ```text
-bin/app.ts                       CDK app entry
-lib/config/environment.ts        project, environment, account, region, domain
-lib/config/schema.ts             context keys, defaults, validation, resolved types
-lib/config/load-config.ts        context loading boundary
-lib/stack.ts                     instance, static IP, bucket, outputs
-lib/user-data.ts                 renders assets/ into cloud-init user data
-assets/bootstrap.sh              root bash bootstrap
-assets/Caddyfile                 Caddy site config for automatic HTTPS and streaming proxy
-assets/Caddyfile.http            Caddy plain HTTP port 80 config for tlsMode=http
-assets/fetch-secrets.sh          fetch or create secrets.env
-assets/update.sh                 upgrade OpenCode, restart unit, health check
-assets/backup-sync.sh            nightly SQLite/config backup, sync, retention
-assets/opencode-backup.cron      cron.d schedule for nightly backup
-assets/opencode-secrets.service  oneshot systemd unit for secrets fetch
-assets/opencode.service          foreground OpenCode managed service unit
-test/                            vitest + CDK assertions + shell syntax checks
+bin/app.ts                          CDK app entry
+lib/config/environment.ts           project, environment, account, region, domain
+lib/config/schema.ts                context keys, defaults, validation, resolved types
+lib/config/load-config.ts           context loading boundary
+lib/deployment/constants.ts         shared deployment identity: port, ubuntu user/home, paths
+lib/stack/stack.ts                  stack composition
+lib/stack/instance.ts               instance, static IP, user data rendering
+lib/stack/bucket.ts                 private retained bucket
+lib/stack/dns.ts                    optional Route 53 A record
+lib/stack/outputs.ts                six stack outputs
+lib/stack/constants.ts              stack-only constants (ports, snapshot, SSH)
+lib/stack/types.ts                  stack resource and props contracts
+lib/user-data/assets.ts             reads assets/
+lib/user-data/constants.ts          asset names, paths, placeholders, markers
+lib/user-data/template.ts           single token table and substitution
+lib/user-data/manifest.ts           installed file targets, modes, Caddyfile variants
+lib/user-data/heredoc.ts            heredoc writer for installed files and wrapper
+lib/user-data/render.ts             cloud-init user data orchestration
+lib/user-data/compress.ts           gzip/base64 16 KB Lightsail wrapper
+lib/user-data/types.ts              user-data contracts
+assets/bootstrap.sh                 root bash bootstrap
+assets/opencode-common.sh           shared shell helpers: inlined in bootstrap, sourced by update
+assets/Caddyfile                    Caddy site config for automatic HTTPS and streaming proxy
+assets/Caddyfile.http               Caddy plain HTTP port 80 config for tlsMode=http
+assets/fetch-secrets.sh             fetch or create secrets.env
+assets/update.sh                    upgrade OpenCode, restart unit, health check
+assets/backup-sync.sh               nightly SQLite/config backup, sync, retention
+assets/opencode-backup.cron         cron.d schedule for nightly backup
+assets/opencode-secrets.service     oneshot systemd unit for secrets fetch
+assets/opencode.service             foreground OpenCode managed service unit
+test/                               vitest + CDK assertions + shell syntax checks
 ```

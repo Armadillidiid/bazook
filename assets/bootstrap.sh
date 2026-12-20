@@ -1,42 +1,23 @@
 #!/bin/bash
 set -euo pipefail
-exec > >(tee -a /var/log/opencode-bootstrap.log) 2>&1
+exec > >(tee -a __OPENCODE_BOOTSTRAP_LOG__) 2>&1
 echo "[bootstrap] start $(date -u +%FT%TZ) host=__HOSTNAME__"
 
 export DEBIAN_FRONTEND=noninteractive
 apt_get() { apt-get -o DPkg::Lock::Timeout=300 "$@"; }
 
-as_ubuntu() {
-  runuser -u ubuntu -- env \
-    HOME=/home/ubuntu \
-    USER=ubuntu \
-    LOGNAME=ubuntu \
-    SHELL=/bin/bash \
-    XDG_CONFIG_HOME=/home/ubuntu/.config \
-    XDG_STATE_HOME=/home/ubuntu/.local/state \
-    XDG_DATA_HOME=/home/ubuntu/.local/share \
-    XDG_CACHE_HOME=/home/ubuntu/.cache \
-    PATH="/home/ubuntu/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-    "$@"
+# __COMMON_HELPERS__
+
+health_check_passed() {
+  local attempt="$1"
+  local attempts="$2"
+  echo "[bootstrap] OpenCode health check passed (attempt ${attempt}/${attempts})"
 }
 
-opencode_version() {
-  as_ubuntu /home/ubuntu/.opencode/bin/opencode --version \
-    | head -n 1 | awk '{print $NF}' | tr -d '\r' | sed 's/^v//'
-}
-
-wait_for_health() {
-  local password="$1"
-  local attempts=60
-  for attempt in $(seq 1 "${attempts}"); do
-    if curl -fsS --max-time 5 --user "opencode:${password}" http://127.0.0.1:49374/api/info >/dev/null 2>&1; then
-      echo "[bootstrap] OpenCode health check passed (attempt ${attempt}/${attempts})"
-      return 0
-    fi
-    sleep 2
-  done
-  echo "[bootstrap] OpenCode health check failed after $((attempts * 2)) seconds" >&2
-  return 1
+health_check_failed() {
+  local attempts="$1"
+  local interval="$2"
+  echo "[bootstrap] OpenCode health check failed after $((attempts * interval)) seconds" >&2
 }
 
 echo "[bootstrap] configuring persistent swap"
@@ -101,25 +82,25 @@ if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version 2>/dev/null || true)
   npm install --global pnpm@11.24.0
 fi
 
-install -d -m 0755 /opt/opencode /opt/opencode/bin
-install -d -m 0700 /opt/opencode/backups
-if [ ! -e /var/log/opencode-backup.log ]; then
-  install -m 0640 /dev/null /var/log/opencode-backup.log
+install -d -m 0755 __OPENCODE_BASE_DIR__ __OPENCODE_BIN_DIR__
+install -d -m 0700 __OPENCODE_BACKUP_DIR__
+if [ ! -e __OPENCODE_BACKUP_LOG__ ]; then
+  install -m 0640 /dev/null __OPENCODE_BACKUP_LOG__
 else
-  chmod 0640 /var/log/opencode-backup.log
+  chmod 0640 __OPENCODE_BACKUP_LOG__
 fi
-chown root:root /opt/opencode/backups /var/log/opencode-backup.log
-install -d -m 0755 -o ubuntu -g ubuntu /home/ubuntu/workspace
-chown ubuntu:ubuntu /home/ubuntu/workspace
+chown root:root __OPENCODE_BACKUP_DIR__ __OPENCODE_BACKUP_LOG__
+install -d -m 0755 -o __OPENCODE_USER__ -g __OPENCODE_USER__ __OPENCODE_WORKSPACE__
+chown __OPENCODE_USER__:__OPENCODE_USER__ __OPENCODE_WORKSPACE__
 
 for profile in .profile .bashrc; do
-  profile_path="/home/ubuntu/${profile}"
+  profile_path="__OPENCODE_HOME__/${profile}"
   if [ ! -f "${profile_path}" ]; then
-    install -m 0644 -o ubuntu -g ubuntu /dev/null "${profile_path}"
+    install -m 0644 -o __OPENCODE_USER__ -g __OPENCODE_USER__ /dev/null "${profile_path}"
   fi
   if ! grep -Fq '.opencode/bin' "${profile_path}"; then
     printf '\n# OpenCode CLI\nexport PATH="$HOME/.opencode/bin:$PATH"\n' >> "${profile_path}"
-    chown ubuntu:ubuntu "${profile_path}"
+    chown __OPENCODE_USER__:__OPENCODE_USER__ "${profile_path}"
   fi
 done
 
@@ -130,7 +111,8 @@ chmod 0644 "${installer_tmp}"
 as_ubuntu bash "${installer_tmp}" --version "__OPENCODE_VERSION__" --no-modify-path
 rm -f "${installer_tmp}"
 
-opencode_bin="/home/ubuntu/.opencode/bin/opencode"
+opencode_bin="__OPENCODE_BIN__"
+OPENCODE_BIN="${opencode_bin}"
 if [ ! -x "${opencode_bin}" ]; then
   echo "[bootstrap] OpenCode binary missing at ${opencode_bin}" >&2
   exit 1
@@ -145,7 +127,7 @@ echo "[bootstrap] OpenCode ${installed_version} installed at ${opencode_bin}"
 # __FILES__
 
 echo "[bootstrap] validating Caddy configuration"
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+caddy validate --config __CADDYFILE_PATH__ --adapter caddyfile
 
 systemctl daemon-reload
 systemctl enable opencode-secrets.service
@@ -153,15 +135,15 @@ systemctl enable opencode.service
 systemctl start opencode-secrets.service
 
 echo "[bootstrap] reading fetched OpenCode password"
-OPENCODE_PASSWORD="$(awk '/^OPENCODE_PASSWORD=/{sub(/^OPENCODE_PASSWORD=/, ""); print; exit}' /opt/opencode/secrets.env | tr -d '\r')"
+OPENCODE_PASSWORD="$(read_opencode_password "__OPENCODE_SECRETS_PATH__")"
 if [ -z "${OPENCODE_PASSWORD}" ]; then
-  echo "[bootstrap] password missing from /opt/opencode/secrets.env" >&2
+  echo "[bootstrap] password missing from __OPENCODE_SECRETS_PATH__" >&2
   exit 1
 fi
 
 echo "[bootstrap] initializing managed service configuration as ubuntu"
 as_ubuntu "${opencode_bin}" service set hostname 127.0.0.1
-as_ubuntu "${opencode_bin}" service set port 49374
+as_ubuntu "${opencode_bin}" service set port __OPENCODE_PORT__
 as_ubuntu "${opencode_bin}" service set password "${OPENCODE_PASSWORD}"
 
 echo "[bootstrap] starting OpenCode managed service"
