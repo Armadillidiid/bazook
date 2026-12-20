@@ -4,7 +4,7 @@ import { ARecord, HostedZone, RecordTarget } from "aws-cdk-lib/aws-route53";
 import type { Construct } from "constructs";
 import { BUCKET_NAME_PATTERN, REGION, type StackConfig } from "./config.ts";
 import { PROJECT } from "./constant.ts";
-import { renderUserData } from "./user-data.ts";
+import { compressUserData, renderUserData } from "./user-data.ts";
 
 export interface BazookLightsailStackProps extends StackProps {
   config: StackConfig;
@@ -34,13 +34,16 @@ export class BazookLightsailStack extends Stack {
       blueprintId: config.blueprintId,
       bundleId: config.bundleId,
       availabilityZone: config.availabilityZone,
-      userData: renderUserData({
-        hostname: config.hostname,
-        bucketName,
-        region: REGION,
-        opencodeVersion: config.opencodeVersion,
-        backupRetentionDays: config.backupRetentionDays,
-      }),
+      userData: compressUserData(
+        renderUserData({
+          hostname: config.hostname,
+          bucketName,
+          region: REGION,
+          opencodeVersion: config.opencodeVersion,
+          backupRetentionDays: config.backupRetentionDays,
+          tlsMode: config.tlsMode,
+        }),
+      ),
       addOns: [
         {
           addOnType: "AutoSnapshot",
@@ -98,7 +101,10 @@ export class BazookLightsailStack extends Stack {
     new CfnOutput(this, "Hostname", { value: config.hostname });
     new CfnOutput(this, "InstanceName", { value: config.instanceName });
     new CfnOutput(this, "OpenCodeUrl", {
-      value: `https://${config.hostname}`,
+      value:
+        config.tlsMode === "http"
+          ? `http://${staticIp.attrIpAddress}`
+          : `https://${config.hostname}`,
     });
     new CfnOutput(this, "SshCommand", {
       value: `ssh -i ~/.ssh/LightsailDefaultKey-${REGION}.pem ubuntu@${staticIp.attrIpAddress}`,

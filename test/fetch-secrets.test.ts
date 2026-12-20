@@ -3,10 +3,11 @@ import { renderUserData } from "../lib/user-data.ts";
 
 const script = renderUserData({
   hostname: "test.example.com",
-  bucketName: "bazook-168887250584",
+  bucketName: "bazook-611411462849",
   region: "eu-west-2",
   opencodeVersion: "2.6.4",
   backupRetentionDays: 30,
+  tlsMode: "auto",
 });
 
 const extractFetchSecrets = (userData: string): string => {
@@ -23,7 +24,7 @@ describe("fetch-secrets.sh", () => {
   const fetch = extractFetchSecrets(script);
 
   it("targets the private bucket, region, and secrets file", () => {
-    expect(fetch).toContain('BUCKET="bazook-168887250584"');
+    expect(fetch).toContain('BUCKET="bazook-611411462849"');
     expect(fetch).toContain('REGION="eu-west-2"');
     expect(fetch).toContain('KEY="secrets.env"');
     expect(fetch).toContain('TARGET="/opt/opencode/secrets.env"');

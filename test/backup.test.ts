@@ -9,10 +9,11 @@ const readAsset = (name: string): string =>
 
 const script = renderUserData({
   hostname: "test.example.com",
-  bucketName: "bazook-168887250584",
+  bucketName: "bazook-611411462849",
   region: "eu-west-2",
   opencodeVersion: "2.6.4",
   backupRetentionDays: 30,
+  tlsMode: "auto",
 });
 
 const extractBackup = (userData: string): string => {
@@ -29,7 +30,7 @@ describe("backup-sync.sh", () => {
   const backup = extractBackup(script);
 
   it("targets the bucket, region, retention, backup directory, and log file", () => {
-    expect(backup).toContain('BUCKET="bazook-168887250584"');
+    expect(backup).toContain('BUCKET="bazook-611411462849"');
     expect(backup).toContain('REGION="eu-west-2"');
     expect(backup).toContain('RETENTION_DAYS="${RETENTION_DAYS:-30}"');
     expect(backup).toContain('DRY_RUN="${DRY_RUN:-0}"');

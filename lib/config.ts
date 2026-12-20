@@ -7,7 +7,7 @@ export const sharedConfia = {
 export const envConfig = {
   [ENVIRONMENT.PRODUCTION]: {
     env: {
-      account: "168887250584",
+      account: "611411462849",
       region: "eu-west-2",
     },
   },
@@ -20,6 +20,7 @@ export const envConfig = {
 export const REGION = envConfig[ENVIRONMENT.PRODUCTION].env.region;
 
 export type DnsMode = "manual" | "route53";
+export type TlsMode = "auto" | "http";
 
 export interface StackConfig {
   hostname: string;
@@ -29,6 +30,7 @@ export interface StackConfig {
   availabilityZone: string;
   opencodeVersion: string;
   dnsMode: DnsMode;
+  tlsMode: TlsMode;
   hostedZoneId?: string;
   recordName: string;
   bucketName?: string;
@@ -43,6 +45,7 @@ export const DEFAULTS: StackConfig = {
   availabilityZone: `${REGION}a`,
   opencodeVersion: "2.6.4",
   dnsMode: "manual",
+  tlsMode: "auto",
   recordName: "opencode.akronrealty.co",
   backupRetentionDays: 30,
 };
@@ -116,6 +119,11 @@ export const loadConfig = (read: ContextReader): StackConfig => {
     );
   }
   const dnsMode: DnsMode = rawDnsMode;
+  const rawTlsMode = readString(read, "tlsMode", DEFAULTS.tlsMode);
+  if (rawTlsMode !== "auto" && rawTlsMode !== "http") {
+    throw new Error(`Context "tlsMode" must be "auto" or "http", got "${rawTlsMode}"`);
+  }
+  const tlsMode: TlsMode = rawTlsMode;
   const config: StackConfig = {
     hostname,
     instanceName: readString(read, "instanceName", DEFAULTS.instanceName),
@@ -124,6 +132,7 @@ export const loadConfig = (read: ContextReader): StackConfig => {
     availabilityZone: readString(read, "availabilityZone", DEFAULTS.availabilityZone),
     opencodeVersion: typeof rawVersion === "string" ? rawVersion : DEFAULTS.opencodeVersion,
     dnsMode,
+    tlsMode,
     recordName: readOptionalString(read, "recordName") ?? hostname,
     backupRetentionDays: readBackupRetentionDays(
       read,

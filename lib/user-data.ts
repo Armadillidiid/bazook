@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import type { TlsMode } from "./config.ts";
 
 const assetsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "assets");
 
@@ -10,6 +12,7 @@ export interface UserDataValues {
   region: string;
   opencodeVersion: string;
   backupRetentionDays: number;
+  tlsMode: TlsMode;
 }
 
 interface InstanceFile {
@@ -45,11 +48,6 @@ const INSTANCE_FILES: InstanceFile[] = [
     mode: "0644",
   },
   {
-    asset: "Caddyfile",
-    target: "/etc/caddy/Caddyfile",
-    mode: "0644",
-  },
-  {
     asset: "opencode-backup.cron",
     target: "/etc/cron.d/opencode-backup",
     mode: "0644",
@@ -58,6 +56,7 @@ const INSTANCE_FILES: InstanceFile[] = [
 
 const TOKEN_PATTERN = /__[A-Z_]+__/g;
 const BOOTSTRAP_PATH = "/usr/local/sbin/opencode-bootstrap.sh";
+const USER_DATA_STUB_PATH = "/usr/local/sbin/opencode-user-data.sh";
 const BOOTSTRAP_MARKER = "OPENCODE_BOOTSTRAP_EOF";
 const FILE_MARKER = "OPENCODE_FILE_EOF";
 const FILES_PLACEHOLDER = "# __FILES__";
@@ -111,9 +110,14 @@ export const renderUserData = (values: UserDataValues): string => {
   if (!bootstrapSource.includes(FILES_PLACEHOLDER)) {
     throw new Error("bootstrap.sh is missing the file placeholder");
   }
-  const files = INSTANCE_FILES.map((file) =>
-    heredocBlock(file, substitute(readAsset(file.asset), values)),
-  ).join("\n");
+  const caddyfile: InstanceFile = {
+    asset: values.tlsMode === "http" ? "Caddyfile.http" : "Caddyfile",
+    target: "/etc/caddy/Caddyfile",
+    mode: "0644",
+  };
+  const files = [...INSTANCE_FILES, caddyfile]
+    .map((file) => heredocBlock(file, substitute(readAsset(file.asset), values)))
+    .join("\n");
   const rendered = substitute(bootstrapSource.replace(FILES_PLACEHOLDER, files), values);
 
   const leftover = rendered.match(TOKEN_PATTERN);
@@ -121,4 +125,26 @@ export const renderUserData = (values: UserDataValues): string => {
     throw new Error(`Unreplaced user-data tokens: ${[...new Set(leftover)].join(", ")}`);
   }
   return wrapForLightsail(rendered);
+};
+
+const MAX_USER_DATA_BYTES = 16 * 1024;
+
+/*
+  Lightsail rejects user data over 16 KB. Compress the rendered bootstrap with
+  gzip+base64 behind a tiny POSIX stub so larger assets still fit the limit.
+*/
+export const compressUserData = (script: string): string => {
+  const encoded = gzipSync(Buffer.from(script, "utf8")).toString("base64");
+  const compressed = [
+    "#!/bin/sh",
+    "set -eu",
+    `echo '${encoded}' | base64 -d | gzip -dc > ${USER_DATA_STUB_PATH}`,
+    `chmod 0700 ${USER_DATA_STUB_PATH}`,
+    `exec /bin/sh ${USER_DATA_STUB_PATH}`,
+    "",
+  ].join("\n");
+  if (Buffer.byteLength(compressed, "utf8") > MAX_USER_DATA_BYTES) {
+    throw new Error("Compressed user data still exceeds the Lightsail 16 KB limit");
+  }
+  return compressed;
 };

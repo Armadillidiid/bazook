@@ -1,8 +1,19 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
+import { gunzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../lib/config.ts";
 import { BazookLightsailStack } from "../lib/stack.ts";
+
+const decodeUserData = (raw: unknown): string => {
+  expect(typeof raw).toBe("string");
+  const userData = raw as string;
+  const match = userData.match(
+    /^#!\/bin\/sh\nset -eu\necho '([A-Za-z0-9+/=]+)' \| base64 -d \| gzip -dc > \/usr\/local\/sbin\/opencode-user-data\.sh\nchmod 0700 \/usr\/local\/sbin\/opencode-user-data\.sh\nexec \/bin\/sh \/usr\/local\/sbin\/opencode-user-data\.sh\n$/,
+  );
+  if (!match) return userData;
+  return gunzipSync(Buffer.from(match[1]!, "base64")).toString("utf8");
+};
 
 describe("BazookLightsailStack", () => {
   let template: Template;
@@ -11,7 +22,7 @@ describe("BazookLightsailStack", () => {
     const app = new App();
     const stack = new BazookLightsailStack(app, "Test", {
       config: loadConfig(() => undefined),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     template = Template.fromStack(stack);
   });
@@ -63,7 +74,7 @@ describe("BazookLightsailStack", () => {
     const bucket = Object.values(buckets)[0];
     expect(bucket?.DeletionPolicy).toBe("Retain");
     expect(bucket?.Properties).toMatchObject({
-      BucketName: "bazook-168887250584",
+      BucketName: "bazook-611411462849",
       BundleId: "small_1_0",
       ObjectVersioning: false,
       AccessRules: { GetObject: "private", AllowPublicOverrides: false },
@@ -106,10 +117,14 @@ describe("BazookLightsailStack", () => {
 
   it("passes the hostname, bucket name, and region into user data without secrets", () => {
     const instances = template.findResources("AWS::Lightsail::Instance");
-    const userData = Object.values(instances)[0]?.Properties.UserData;
-    expect(typeof userData).toBe("string");
+    const rawUserData = Object.values(instances)[0]?.Properties.UserData;
+    expect(Buffer.byteLength(rawUserData as string, "utf8")).toBeLessThanOrEqual(16 * 1024);
+    expect(rawUserData).toMatch(
+      /^#!\/bin\/sh\nset -eu\necho '[A-Za-z0-9+/=]+' \| base64 -d \| gzip -dc > \/usr\/local\/sbin\/opencode-user-data\.sh\nchmod 0700 \/usr\/local\/sbin\/opencode-user-data\.sh\nexec \/bin\/sh \/usr\/local\/sbin\/opencode-user-data\.sh\n$/,
+    );
+    const userData = decodeUserData(rawUserData);
     expect(userData).toContain("host=opencode.akronrealty.co");
-    expect(userData).toContain('BUCKET="bazook-168887250584"');
+    expect(userData).toContain('BUCKET="bazook-611411462849"');
     expect(userData).toContain('REGION="eu-west-2"');
     expect(userData).toContain('--version "2.6.4"');
     expect(userData).toContain("/opt/opencode/bin/fetch-secrets.sh");
@@ -144,7 +159,7 @@ describe("BazookLightsailStack", () => {
             recordName: "box.example.com",
           })[key],
       ),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     const manual = Template.fromStack(stack);
     manual.resourceCountIs("AWS::Lightsail::StaticIp", 1);
@@ -163,7 +178,7 @@ describe("BazookLightsailStack", () => {
             hostedZoneId: "Z1234567890ABC",
           })[key],
       ),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     const route53 = Template.fromStack(stack);
     route53.resourceCountIs("AWS::Route53::HostedZone", 0);
@@ -204,7 +219,7 @@ describe("BazookLightsailStack", () => {
             recordName: "app.example.com",
           })[key],
       ),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     const route53 = Template.fromStack(stack);
     route53.hasResourceProperties("AWS::Route53::RecordSet", {
@@ -219,7 +234,7 @@ describe("BazookLightsailStack", () => {
     expect(Object.keys(outputs).sort()).toEqual(
       ["BucketName", "Hostname", "InstanceName", "OpenCodeUrl", "PublicIp", "SshCommand"].sort(),
     );
-    template.hasOutput("BucketName", { Value: "bazook-168887250584" });
+    template.hasOutput("BucketName", { Value: "bazook-611411462849" });
     template.hasOutput("Hostname", { Value: "opencode.akronrealty.co" });
     template.hasOutput("InstanceName", { Value: "bazook" });
     template.hasOutput("OpenCodeUrl", {
@@ -251,7 +266,7 @@ describe("BazookLightsailStack", () => {
             opencodeVersion: "2.7.0",
           })[key],
       ),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     const custom = Template.fromStack(stack);
     custom.hasResourceProperties("AWS::Lightsail::Instance", {
@@ -265,13 +280,14 @@ describe("BazookLightsailStack", () => {
       StaticIpName: "custom-box-ip",
     });
     custom.hasResourceProperties("AWS::Lightsail::Bucket", {
-      BucketName: "custom-box-168887250584",
+      BucketName: "custom-box-611411462849",
       ResourcesReceivingAccess: ["custom-box"],
     });
-    custom.hasOutput("BucketName", { Value: "custom-box-168887250584" });
+    custom.hasOutput("BucketName", { Value: "custom-box-611411462849" });
     custom.hasOutput("OpenCodeUrl", { Value: "https://box.example.com" });
-    const customUserData = Object.values(custom.findResources("AWS::Lightsail::Instance"))[0]
-      ?.Properties.UserData;
+    const customUserData = decodeUserData(
+      Object.values(custom.findResources("AWS::Lightsail::Instance"))[0]?.Properties.UserData,
+    );
     expect(customUserData).toContain('--version "2.7.0"');
     expect(customUserData).not.toContain('--version "2.6.4"');
   });
@@ -280,7 +296,7 @@ describe("BazookLightsailStack", () => {
     const app = new App();
     const stack = new BazookLightsailStack(app, "BucketOverride", {
       config: loadConfig((key) => ({ bucketName: "custom-bucket-123" })[key]),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     const custom = Template.fromStack(stack);
     custom.hasResourceProperties("AWS::Lightsail::Bucket", {
@@ -289,20 +305,54 @@ describe("BazookLightsailStack", () => {
     });
     custom.hasOutput("BucketName", { Value: "custom-bucket-123" });
     const instances = custom.findResources("AWS::Lightsail::Instance");
-    expect(Object.values(instances)[0]?.Properties.UserData).toContain('BUCKET="custom-bucket-123"');
+    expect(
+      decodeUserData(Object.values(instances)[0]?.Properties.UserData),
+    ).toContain('BUCKET="custom-bucket-123"');
   });
 
   it("passes backup retention overrides into user data", () => {
     const app = new App();
     const stack = new BazookLightsailStack(app, "RetentionOverride", {
       config: loadConfig((key) => ({ backupRetentionDays: "7" })[key]),
-      env: { account: "168887250584", region: "eu-west-2" },
+      env: { account: "611411462849", region: "eu-west-2" },
     });
     const custom = Template.fromStack(stack);
-    const userData = Object.values(custom.findResources("AWS::Lightsail::Instance"))[0]
-      ?.Properties.UserData;
+    const userData = decodeUserData(
+      Object.values(custom.findResources("AWS::Lightsail::Instance"))[0]?.Properties.UserData,
+    );
     expect(userData).toContain('RETENTION_DAYS="${RETENTION_DAYS:-7}"');
     expect(userData).not.toContain("__BACKUP_RETENTION_DAYS__");
+  });
+
+  it("renders the http TLS mode Caddyfile and OpenCodeUrl from the static IP", () => {
+    const app = new App();
+    const stack = new BazookLightsailStack(app, "HttpTlsMode", {
+      config: loadConfig((key) => ({ tlsMode: "http" })[key]),
+      env: { account: "611411462849", region: "eu-west-2" },
+    });
+    const httpMode = Template.fromStack(stack);
+    const userData = decodeUserData(
+      Object.values(httpMode.findResources("AWS::Lightsail::Instance"))[0]?.Properties.UserData,
+    );
+    const start = userData.indexOf("cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const bodyStart = start + "cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n".length;
+    const end = userData.indexOf("\nOPENCODE_FILE_EOF\n", bodyStart);
+    expect(end).toBeGreaterThan(bodyStart);
+    const caddyfile = userData.slice(bodyStart, end);
+    expect(caddyfile).toContain(":80 {");
+    expect(caddyfile).toContain("reverse_proxy 127.0.0.1:49374 {");
+    expect(caddyfile).toContain("flush_interval -1");
+    expect(caddyfile).not.toContain("opencode.akronrealty.co");
+    expect(caddyfile).not.toContain("__HOSTNAME__");
+    httpMode.hasOutput("OpenCodeUrl", {
+      Value: {
+        "Fn::Join": [
+          "",
+          ["http://", { "Fn::GetAtt": [Match.stringLikeRegexp("StaticIp"), "IpAddress"] }],
+        ],
+      },
+    });
   });
 
   it("rejects a derived bucket name that is not valid for Lightsail", () => {
@@ -311,7 +361,7 @@ describe("BazookLightsailStack", () => {
       () =>
         new BazookLightsailStack(app, "LongName", {
           config: loadConfig((key) => ({ instanceName: "a".repeat(60) })[key]),
-          env: { account: "168887250584", region: "eu-west-2" },
+          env: { account: "611411462849", region: "eu-west-2" },
         }),
     ).toThrow(/bucketName/);
   });

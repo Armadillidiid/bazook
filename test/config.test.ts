@@ -15,6 +15,7 @@ describe("loadConfig", () => {
       availabilityZone: "eu-west-2a",
       opencodeVersion: "2.6.4",
       dnsMode: "manual",
+      tlsMode: "auto",
       recordName: "opencode.akronrealty.co",
       backupRetentionDays: 30,
     });
@@ -24,7 +25,7 @@ describe("loadConfig", () => {
 
   it("keeps the existing production account and region", () => {
     expect(envConfig[ENVIRONMENT.PRODUCTION].env).toEqual({
-      account: "168887250584",
+      account: "611411462849",
       region: "eu-west-2",
     });
   });
@@ -48,6 +49,7 @@ describe("loadConfig", () => {
       availabilityZone: "eu-west-2b",
       opencodeVersion: "2.7.0",
       dnsMode: "manual",
+      tlsMode: "auto",
       recordName: "test.example.com",
       backupRetentionDays: 30,
     });
@@ -108,6 +110,20 @@ describe("loadConfig", () => {
       expect(() => loadConfig(reader({ dnsMode }))).toThrow(/dnsMode/);
     }
     expect(() => loadConfig(reader({ dnsMode: 42 }))).toThrow(/dnsMode/);
+  });
+
+  it("accepts auto and http TLS modes", () => {
+    expect(loadConfig(reader({})).tlsMode).toBe("auto");
+    expect(loadConfig(reader({ tlsMode: "auto" })).tlsMode).toBe("auto");
+    expect(loadConfig(reader({ tlsMode: "http" })).tlsMode).toBe("http");
+  });
+
+  it("rejects unknown TLS modes", () => {
+    for (const tlsMode of ["https", "AUTO", "HTTP", "letsencrypt", "none"]) {
+      expect(() => loadConfig(reader({ tlsMode }))).toThrow(/tlsMode/);
+    }
+    expect(() => loadConfig(reader({ tlsMode: 42 }))).toThrow(/tlsMode/);
+    expect(() => loadConfig(reader({ tlsMode: true }))).toThrow(/tlsMode/);
   });
 
   it("requires a hosted zone id in Route 53 mode", () => {

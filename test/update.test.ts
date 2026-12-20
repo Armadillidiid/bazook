@@ -3,10 +3,11 @@ import { renderUserData } from "../lib/user-data.ts";
 
 const script = renderUserData({
   hostname: "test.example.com",
-  bucketName: "bazook-168887250584",
+  bucketName: "bazook-611411462849",
   region: "eu-west-2",
   opencodeVersion: "2.6.4",
   backupRetentionDays: 30,
+  tlsMode: "auto",
 });
 
 const extractUpdate = (userData: string): string => {

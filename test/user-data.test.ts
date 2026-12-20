@@ -1,15 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { renderUserData } from "../lib/user-data.ts";
+import { compressUserData, renderUserData } from "../lib/user-data.ts";
 
 const values = {
   hostname: "test.example.com",
-  bucketName: "bazook-168887250584",
+  bucketName: "bazook-611411462849",
   region: "eu-west-2",
   opencodeVersion: "2.6.4",
   backupRetentionDays: 30,
+  tlsMode: "auto" as const,
 };
 
 const readAsset = (name: string): string =>
@@ -56,7 +58,7 @@ describe("renderUserData", () => {
 
   it("substitutes the hostname, bucket name, region, and OpenCode version", () => {
     expect(script).toContain("host=test.example.com");
-    expect(script).toContain('BUCKET="bazook-168887250584"');
+    expect(script).toContain('BUCKET="bazook-611411462849"');
     expect(script).toContain('REGION="eu-west-2"');
     expect(script).toContain('--version "2.6.4"');
     expect(script).not.toContain("__HOSTNAME__");
@@ -278,6 +280,51 @@ describe("renderUserData", () => {
     expect(script).not.toContain("__HOSTNAME__");
   });
 
+  it("renders a plain HTTP port 80 catch-all Caddyfile in http TLS mode", () => {
+    const httpScript = renderUserData({ ...values, tlsMode: "http" });
+    const caddyfile = sectionAfter(
+      httpScript,
+      "cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n",
+      "\nOPENCODE_FILE_EOF\n",
+    );
+    expect(caddyfile).toBe(
+      [
+        "# No-domain/IP-only mode: serve plain HTTP on port 80 without certificates",
+        "# or hostname matching, and reverse-proxy to loopback OpenCode.",
+        ":80 {",
+        "\treverse_proxy 127.0.0.1:49374 {",
+        "\t\t# Stream WebSocket and SSE responses without response buffering.",
+        "\t\tflush_interval -1",
+        "\t}",
+        "}",
+      ].join("\n"),
+    );
+    expect(caddyfile).not.toContain("test.example.com");
+    expect(caddyfile).not.toContain("__HOSTNAME__");
+    expect(httpScript).not.toMatch(/__[A-Z_]+__/g);
+  });
+
+  it("renders the hostname HTTPS Caddyfile in auto TLS mode", () => {
+    const caddyfile = sectionAfter(
+      script,
+      "cat > /etc/caddy/Caddyfile <<'OPENCODE_FILE_EOF'\n",
+      "\nOPENCODE_FILE_EOF\n",
+    );
+    expect(caddyfile).toBe(
+      [
+        "# Caddy automatically obtains/renews Let's Encrypt certificates for this site",
+        "# address, listens publicly on TCP 80 and 443, and redirects HTTP to HTTPS.",
+        "test.example.com {",
+        "\treverse_proxy 127.0.0.1:49374 {",
+        "\t\t# Stream WebSocket and SSE responses without response buffering.",
+        "\t\tflush_interval -1",
+        "\t}",
+        "}",
+      ].join("\n"),
+    );
+    expect(caddyfile).not.toContain(":80 {");
+  });
+
   it("installs Caddy from the official repository, validates its config, and starts it after OpenCode", () => {
     const bootstrap = extractBootstrap(script);
     expect(bootstrap).toContain("https://dl.cloudsmith.io/public/caddy/stable/gpg.key");
@@ -324,6 +371,27 @@ describe("renderUserData", () => {
     expect(bootstrap.indexOf("if ! wait_for_health")).toBeLessThan(
       bootstrap.indexOf("systemctl start caddy.service"),
     );
+  });
+
+  it("compresses behind a stub that never overwrites its own executing file", () => {
+    const compressed = compressUserData(script);
+    expect(Buffer.byteLength(compressed, "utf8")).toBeLessThanOrEqual(16 * 1024);
+    const stub = compressed.match(
+      /^#!\/bin\/sh\nset -eu\necho '([A-Za-z0-9+/=]+)' \| base64 -d \| gzip -dc > ([^\n]+)\nchmod 0700 ([^\n]+)\nexec \/bin\/sh ([^\n]+)\n$/,
+    );
+    expect(stub).not.toBeNull();
+    const [stubPath, chmodPath, execPath] = [stub![2], stub![3], stub![4]];
+    expect(stubPath).toBe("/usr/local/sbin/opencode-user-data.sh");
+    expect(chmodPath).toBe(stubPath);
+    expect(execPath).toBe(stubPath);
+    const decodedWrapper = gunzipSync(Buffer.from(stub![1]!, "base64")).toString("utf8");
+    const bootstrapTarget = decodedWrapper.match(
+      /^#!\/bin\/sh\ncat > (\/usr\/local\/sbin\/[^ ]+) <<'OPENCODE_BOOTSTRAP_EOF'\n/,
+    )?.[1];
+    expect(bootstrapTarget).toBe("/usr/local/sbin/opencode-bootstrap.sh");
+    expect(stubPath).not.toBe(bootstrapTarget);
+    expect(decodedWrapper).toContain("exec /bin/bash /usr/local/sbin/opencode-bootstrap.sh");
+    assertSyntax("sh", compressed);
   });
 
   it("passes shell syntax checks for assets and rendered wrapper and bootstrap", () => {

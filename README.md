@@ -14,7 +14,7 @@ and nightly SQLite-consistent state backups with configurable bucket retention.
 ## Architecture
 
 ```text
-CDK stack (account 168887250584, eu-west-2)
+CDK stack (account 611411462849, eu-west-2)
 ├── Lightsail Instance (Ubuntu 24.04, medium_3_0)
 │   ├── static IP attached
 │   ├── inbound TCP 22, 80, 443 from IPv4 and IPv6
@@ -50,7 +50,7 @@ owns web auth and pairing.
 - Node.js 24 and pnpm 11
 - AWS CLI v2 with credentials for the target account
 - CDK bootstrapped in the production account and region:
-  `pnpm cdk bootstrap aws://168887250584/eu-west-2`
+  `pnpm cdk bootstrap aws://611411462849/eu-west-2`
 - The regional Lightsail default key pair for SSH (download it once from the
   Lightsail console if needed)
 - A DNS zone you control for `hostname` (any provider in manual mode, or a
@@ -79,16 +79,29 @@ Every setting has a default in `lib/config.ts`. Override any current key with
 | `availabilityZone` | `eu-west-2a`                         | Availability zone in `eu-west-2`                    |
 | `opencodeVersion`  | `2.6.4`                              | Pinned OpenCode version installed at first boot     |
 | `dnsMode`          | `manual`                             | `manual` (no DNS resources) or `route53` (create A record) |
+| `tlsMode`          | `auto`                               | `auto` (Caddy automatic HTTPS for `hostname`) or `http` (no-domain/IP-only plain HTTP on port 80) |
 | `hostedZoneId`    | none                                 | Required when `dnsMode=route53`; Route 53 hosted zone ID |
 | `recordName`      | `<hostname>`                         | Optional Route 53 record FQDN; validated in all modes, used only in `route53` mode |
 | `bucketName`       | `<instanceName>-<account>`           | Optional override; 3-63 lowercase letters/numbers/hyphens |
 | `backupRetentionDays` | `30`                              | Days to keep local and bucket backups; positive integer 1-3650 |
 
 The default bucket name is deterministic, for example
-`bazook-168887250584`. The deploy prints six outputs: `PublicIp`,
+`bazook-611411462849`. The deploy prints six outputs: `PublicIp`,
 `BucketName`, `Hostname`, `InstanceName`, `OpenCodeUrl`, and `SshCommand`.
 `OpenCodeUrl` is `https://<hostname>` and is served by Caddy once DNS points
-the hostname at the static IP.
+the hostname at the static IP. With `-c tlsMode=http`, Caddy serves plain HTTP
+on port 80 with no TLS, and the stack outputs `OpenCodeUrl = http://<PublicIp>`.
+
+> **Temporary no-domain/IP-only use:** `tlsMode=http` is for no-domain/IP-only
+> deployments (plain HTTP, no TLS; use only for testing/trusted networks). It
+> disables Caddy's automatic Let's Encrypt/hostname TLS; deploy with
+> `pnpm deploy --profile <your-profile> -c tlsMode=http`.
+
+Deploy with no domain over plain HTTP (temporary/testing or trusted networks):
+
+```bash
+pnpm deploy --profile <your-profile> -c tlsMode=http
+```
 
 Deploy with manual DNS (the default; creates no Route 53 resources):
 
@@ -118,13 +131,21 @@ ignored. The Route 53 record points the record name at the stack's static IP.
 
 ## HTTPS and DNS
 
-Caddy's site address is the configured `hostname`. Caddy listens publicly on
+In the default `tlsMode=auto`, Caddy's site address is the configured `hostname`. Caddy listens publicly on
 TCP 80 and 443, handles HTTP-to-HTTPS redirects automatically, obtains and
 renews Let's Encrypt certificates via HTTP-01, and proxies requests including
 WebSocket and SSE streams to `127.0.0.1:49374`. OpenCode stays on loopback, and
 Caddy does not add an authentication layer. The stack opens inbound TCP 22, 80,
 and 443 for IPv4 and IPv6, but public HTTPS also requires a DNS record for
 `hostname` pointing at the `PublicIp` output.
+
+### Plain HTTP / no-domain mode (`tlsMode=http`)
+
+Set `-c tlsMode=http` for a no-domain/IP-only temporary deployment. Caddy then
+serves plain HTTP on port 80 (`:80` catch-all) and proxies to
+`127.0.0.1:49374`; it does not try to obtain certificates or use `hostname`.
+There is no TLS, so use this only for testing or trusted networks. The stack
+outputs `OpenCodeUrl = http://<PublicIp>` (`http://<static-ip>`).
 
 ### Manual DNS mode (default)
 
@@ -635,7 +656,8 @@ lib/config.ts                    context keys, defaults, validation
 lib/stack.ts                     instance, static IP, bucket, outputs
 lib/user-data.ts                 renders assets/ into cloud-init user data
 assets/bootstrap.sh              root bash bootstrap
-assets/Caddyfile                 Caddy site config for HTTPS and streaming proxy
+assets/Caddyfile                 Caddy site config for automatic HTTPS and streaming proxy
+assets/Caddyfile.http            Caddy plain HTTP port 80 config for tlsMode=http
 assets/fetch-secrets.sh          fetch or create secrets.env
 assets/update.sh                 upgrade OpenCode, restart unit, health check
 assets/backup-sync.sh            nightly SQLite/config backup, sync, retention
