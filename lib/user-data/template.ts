@@ -22,6 +22,7 @@ const TOKEN_DEFINITIONS = [
   { name: "REGION", resolve: (values) => values.region },
   { name: "OPENCODE_VERSION", resolve: (values) => values.opencodeVersion },
   { name: "BACKUP_RETENTION_DAYS", resolve: (values) => String(values.backupRetentionDays) },
+  { name: "TLS_MODE", resolve: (values) => values.tlsMode },
   { name: "OPENCODE_PORT", resolve: constant(DEPLOYMENT.port) },
   { name: "OPENCODE_USER", resolve: constant(DEPLOYMENT.user) },
   { name: "OPENCODE_HOME", resolve: constant(DEPLOYMENT.home) },

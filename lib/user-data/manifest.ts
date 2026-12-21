@@ -46,6 +46,11 @@ export const INSTALLED_FILES: readonly InstalledFile[] = [
     mode: "0644",
   },
   {
+    asset: "motd",
+    target: "/etc/update-motd.d/99-bazook",
+    mode: "0755",
+  },
+  {
     asset: "Caddyfile",
     target: DEPLOYMENT.caddyfilePath,
     mode: "0644",

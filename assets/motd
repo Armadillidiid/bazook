@@ -1,0 +1,105 @@
+#!/bin/bash
+# Bazook login MOTD: shows OpenCode access details and live service state.
+# Runs as root from /etc/update-motd.d with a minimal environment.
+
+set -u
+
+ESC="$(printf '\033')"
+RESET="${ESC}[0m"
+BOLD="${ESC}[1m"
+CYAN="${ESC}[36m"
+YELLOW="${ESC}[33m"
+BLUE="${ESC}[94m"
+GREEN="${ESC}[92m"
+MAGENTA="${ESC}[35m"
+RED="${ESC}[91m"
+
+OPENCODE_BIN="__OPENCODE_BIN__"
+OPENCODE_PASSWORD_FILE="__OPENCODE_SECRETS_PATH__"
+OPENCODE_WORKSPACE="__OPENCODE_WORKSPACE__"
+FALLBACK_VERSION="__OPENCODE_VERSION__"
+TLS_MODE="__TLS_MODE__"
+HOSTNAME_VALUE="__HOSTNAME__"
+
+source "__OPENCODE_COMMON_SCRIPT__" 2>/dev/null || true
+
+opencode_url() {
+  if [ "${TLS_MODE}" = "http" ]; then
+    local public_ip=""
+    public_ip="$(curl -fsS --max-time 1 http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || true)"
+    if [ -n "${public_ip}" ]; then
+      printf 'http://%s' "${public_ip}"
+    else
+      printf 'http://%s' "${HOSTNAME_VALUE}"
+    fi
+  else
+    printf 'https://%s' "${HOSTNAME_VALUE}"
+  fi
+}
+
+read_password() {
+  if [ -r "${OPENCODE_PASSWORD_FILE}" ]; then
+    awk '/^OPENCODE_PASSWORD=/{sub(/^OPENCODE_PASSWORD=/, ""); print; exit}' "${OPENCODE_PASSWORD_FILE}" | tr -d '\r'
+  fi
+}
+
+read_version() {
+  local live_version=""
+  if declare -F opencode_version >/dev/null 2>&1 && [ "$(id -u)" -eq 0 ] && [ -x "${OPENCODE_BIN}" ]; then
+    live_version="$(opencode_version 2>/dev/null || true)"
+  fi
+  if [ -n "${live_version}" ]; then
+    printf '%s' "${live_version}"
+  else
+    printf '%s' "${FALLBACK_VERSION}"
+  fi
+}
+
+print_service_status() {
+  local service="$1"
+  local state=""
+  state="$(systemctl is-active "${service}" 2>/dev/null || true)"
+  if [ "${state}" = "active" ]; then
+    printf '    %s: %s%s%s\n' "${service}" "${GREEN}" "${state}" "${RESET}"
+  else
+    printf '    %s: %s%s%s\n' "${service}" "${RED}" "${state:-unknown}" "${RESET}"
+  fi
+}
+
+URL="$(opencode_url)"
+VERSION="$(read_version)"
+PASSWORD="$(read_password)"
+
+printf '\n%s%sBazook MOTD%s  %sOpenCode %s%s\n' "${BOLD}" "${CYAN}" "${RESET}" "${MAGENTA}" "${VERSION}" "${RESET}"
+printf '%s+--------------------------------------------------------------+%s\n' "${CYAN}" "${RESET}"
+printf '%s|%s                    %sOpenCode Server Access%s                    %s|%s\n' "${CYAN}" "${RESET}" "${BOLD}" "${RESET}" "${CYAN}" "${RESET}"
+printf '%s+--------------------------------------------------------------+%s\n\n' "${CYAN}" "${RESET}"
+
+printf '%sOpenCode URL:%s\n' "${YELLOW}" "${RESET}"
+printf '    %s%s%s\n\n' "${BLUE}" "${URL}" "${RESET}"
+
+printf '%sServer Password:%s\n' "${YELLOW}" "${RESET}"
+if [ -n "${PASSWORD}" ]; then
+  printf '    %s%s%s\n\n' "${GREEN}" "${PASSWORD}" "${RESET}"
+else
+  printf '    %s%s%s\n\n' "${RED}" "(unavailable: cannot read ${OPENCODE_PASSWORD_FILE})" "${RESET}"
+fi
+
+printf '%sService Status:%s\n' "${YELLOW}" "${RESET}"
+print_service_status "opencode.service"
+print_service_status "caddy.service"
+printf '\n'
+
+printf '%sWorkspace:%s\n' "${YELLOW}" "${RESET}"
+printf '    %s%s%s\n\n' "${BLUE}" "${OPENCODE_WORKSPACE}" "${RESET}"
+
+printf '%s--------------------------------------------------------------%s\n\n' "${CYAN}" "${RESET}"
+
+printf '%sDevice Pairing%s\n' "${YELLOW}" "${RESET}"
+printf '1. Open the OpenCode URL in your browser and sign in with the Server Password above.\n'
+printf '2. Or generate a one-time pairing link on this instance:\n'
+printf '   %sopencode pair --url %s%s\n' "${GREEN}" "${URL}" "${RESET}"
+printf '3. Or connect a local TUI:\n'
+printf "   %sOPENCODE_PASSWORD='<server-password>' opencode --server %s%s\n\n" "${GREEN}" "${URL}" "${RESET}"
+
+exit 0

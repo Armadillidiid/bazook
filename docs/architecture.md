@@ -20,7 +20,8 @@ CDK stack
 │       ├── Workspace /home/ubuntu/workspace owned by ubuntu
 │       ├── systemd units: opencode-secrets.service, opencode.service, caddy.service
 │       ├── nightly backup job: SQLite .backup and non-secret config to bucket backups/
-│       └── cron: /etc/cron.d/opencode-backup at 04:30 UTC
+│       ├── cron: /etc/cron.d/opencode-backup at 04:30 UTC
+│       └── login MOTD: /etc/update-motd.d/99-bazook
 ├── Lightsail Bucket (small_1_0, private, retained, accessible only to the instance)
 ├── Route 53 A record (optional, only when dnsMode=route53)
 └── outputs: PublicIp, Hostname, InstanceName, OpenCodeUrl, BucketName, SshCommand
@@ -52,7 +53,7 @@ During first boot the bootstrap does the following:
 6. Installs Node.js 24 from NodeSource and pnpm 11.24.0 globally.
 7. Creates `/opt/opencode`, `/opt/opencode/bin`, the root-owned backup directory `/opt/opencode/backups` with mode `0700`, the root-owned `/var/log/opencode-backup.log` with mode `0640`, and the persistent Workspace `/home/ubuntu/workspace` owned by `ubuntu:ubuntu`. It preconfigures no repositories and no GitHub credentials.
 8. Installs OpenCode from the official installer at `https://opencode.ai/v2/install` as `ubuntu`, pinned with `--version <opencodeVersion> --no-modify-path`. The binary is `/home/ubuntu/.opencode/bin/opencode`. The bootstrap verifies the installed version and adds `~/.opencode/bin` to the `ubuntu` user `PATH` in `.profile` and `.bashrc`.
-9. Writes the helper scripts under `/opt/opencode/bin/`, the systemd units under `/etc/systemd/system/`, `/etc/caddy/Caddyfile` for the configured `tlsMode`, and `/etc/cron.d/opencode-backup`. The manifest in `lib/user-data/manifest.ts` defines the targets and modes.
+9. Writes the helper scripts under `/opt/opencode/bin/`, the systemd units under `/etc/systemd/system/`, `/etc/caddy/Caddyfile` for the configured `tlsMode`, `/etc/cron.d/opencode-backup`, and the login MOTD at `/etc/update-motd.d/99-bazook`. The manifest in `lib/user-data/manifest.ts` defines the targets and modes. The MOTD renders the OpenCode URL, reads `OPENCODE_PASSWORD` from `/opt/opencode/secrets.env` as root at login, reports the live OpenCode version with the pinned version as fallback, shows `opencode.service` and `caddy.service` status, and prints pairing and TUI commands.
 10. Validates the Caddyfile with `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, reloads systemd, enables the OpenCode units, and starts `opencode-secrets.service`.
 11. Reads `OPENCODE_PASSWORD` from `/opt/opencode/secrets.env` and initializes the managed service configuration as `ubuntu` with `opencode service set hostname 127.0.0.1`, `opencode service set port 49374`, and `opencode service set password <fetched password>`. The password is never logged.
 12. Starts or restarts `opencode.service` and polls `http://127.0.0.1:49374/api/info` with Basic auth `opencode:<password>` until the endpoint is healthy. It logs the unit status and recent journal lines and fails bootstrap if health never passes.

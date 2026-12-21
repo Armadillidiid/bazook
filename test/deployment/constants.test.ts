@@ -44,6 +44,11 @@ describe("deployment constants", () => {
       mode: "0750",
     });
     expect(INSTALLED_FILES).toContainEqual({
+      asset: "motd",
+      target: "/etc/update-motd.d/99-bazook",
+      mode: "0755",
+    });
+    expect(INSTALLED_FILES).toContainEqual({
       asset: "Caddyfile",
       target: DEPLOYMENT.caddyfilePath,
       mode: "0644",
@@ -61,6 +66,7 @@ describe("deployment constants", () => {
       "opencode.service",
       "opencode-secrets.service",
       "opencode-backup.cron",
+      "motd",
       "Caddyfile",
       "Caddyfile.http",
     ]) {

@@ -118,6 +118,10 @@ sudo journalctl -u caddy -b --no-pager
 
 ## Connect and inspect
 
+### Login MOTD
+
+An interactive SSH login prints the Bazook MOTD with the OpenCode URL, `OPENCODE_PASSWORD`, service status, workspace path, and pairing and TUI commands. Non-interactive commands such as `scp` and `ssh host command` still run the MOTD script as root but PAM does not display its text.
+
 ### Check server health
 
 ```bash
