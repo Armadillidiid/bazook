@@ -61,8 +61,8 @@ export const renderUserData = (values: UserDataValues): string => {
   const files = INSTALLED_FILES.map((file) => renderInstalledFile(file, values)).join("\n");
   const rendered = substituteTokens(
     bootstrapSource
-      .replace(COMMON_HELPERS_PLACEHOLDER, commonHelpers)
-      .replace(FILES_PLACEHOLDER, files),
+      .replace(COMMON_HELPERS_PLACEHOLDER, () => commonHelpers)
+      .replace(FILES_PLACEHOLDER, () => files),
     values,
   );
   assertNoResidualTokens(rendered);
