@@ -29,7 +29,7 @@ describe("renderUserData", () => {
 
   it("substitutes the hostname, bucket name, region, and OpenCode version", () => {
     expect(script).toContain("host=test.example.com");
-    expect(script).toContain('BUCKET="bazook-168887250584"');
+    expect(script).toContain('BUCKET="bazook-123456789012"');
     expect(script).toContain('REGION="eu-west-2"');
     expect(script).toContain('--version "2.6.4"');
     expect(script).not.toContain("__HOSTNAME__");

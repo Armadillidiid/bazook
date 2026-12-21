@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BUCKET_NAME_PATTERN } from "./constants.ts";
-import { PRODUCTION_ENV } from "./environment.ts";
+import { deploymentEnvironmentSchema } from "./environment.ts";
 import { configFields } from "./fields.ts";
 import type { DnsConfig, ResolvedConfig } from "./types.ts";
 
@@ -13,19 +13,32 @@ import type { DnsConfig, ResolvedConfig } from "./types.ts";
  * in 1..MAX_BACKUP_RETENTION_DAYS. Invalid values throw context-keyed errors
  * through loadConfig.
  *
- * Derivation: region always comes from PRODUCTION_ENV. dns normalizes to
- * { mode: "manual" } outside route53 mode even when DNS context is supplied (it
- * is still validated); route53 requires hostedZoneId. recordName defaults to
- * hostname and is validated in every mode. bucketName defaults to
- * `${instanceName}-${account}` and the resolved name is validated even when derived.
+ * Derivation: account and region come from the parsed CDK environment.
+ * availabilityZone defaults to `<region>a` and is validated against the
+ * resolved region. dns normalizes to { mode: "manual" } outside route53 mode
+ * even when DNS context is supplied (it is still validated); route53 requires
+ * hostedZoneId. recordName defaults to hostname and is validated in every mode.
+ * bucketName defaults to `${instanceName}-${account}` and the resolved name is
+ * validated even when derived.
  */
-const deriveBucketName = (instanceName: string, override: string | undefined): string =>
-  override ?? `${instanceName}-${PRODUCTION_ENV.account}`;
+const deriveBucketName = (
+  instanceName: string,
+  account: string,
+  override: string | undefined,
+): string => override ?? `${instanceName}-${account}`;
 
-/** Validates raw context and transforms it into ResolvedConfig. */
+const availabilityZonePattern = (region: string): RegExp =>
+  new RegExp(`^${region.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[a-z]$`);
+
+/** Validates CDK context and the deployment environment, then derives resolved config. */
 export const configSchema = z
-  .object(configFields)
+  .object({
+    ...configFields,
+    environment: deploymentEnvironmentSchema,
+  })
   .superRefine((value, ctx) => {
+    if (ctx.issues.length > 0) return;
+
     if (value.dnsMode === "route53" && value.hostedZoneId === undefined) {
       ctx.addIssue({
         code: "custom",
@@ -34,8 +47,17 @@ export const configSchema = z
       });
     }
 
+    const availabilityZone = value.availabilityZone ?? `${value.environment.region}a`;
+    if (!availabilityZonePattern(value.environment.region).test(availabilityZone)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["availabilityZone"],
+        message: `Context "availabilityZone" must be an availability zone in ${value.environment.region}`,
+      });
+    }
+
     if (value.bucketName !== undefined) return;
-    const bucketName = deriveBucketName(value.instanceName, undefined);
+    const bucketName = deriveBucketName(value.instanceName, value.environment.account, undefined);
     if (!BUCKET_NAME_PATTERN.test(bucketName)) {
       ctx.addIssue({
         code: "custom",
@@ -55,13 +77,13 @@ export const configSchema = z
       instanceName: value.instanceName,
       bundleId: value.bundleId,
       blueprintId: value.blueprintId,
-      availabilityZone: value.availabilityZone,
+      availabilityZone: value.availabilityZone ?? `${value.environment.region}a`,
       opencodeVersion: value.opencodeVersion,
-      region: PRODUCTION_ENV.region,
+      region: value.environment.region,
       dns,
       tlsMode: value.tlsMode,
       recordName: value.recordName ?? value.hostname,
-      bucketName: deriveBucketName(value.instanceName, value.bucketName),
+      bucketName: deriveBucketName(value.instanceName, value.environment.account, value.bucketName),
       backupRetentionDays: value.backupRetentionDays,
     };
   });

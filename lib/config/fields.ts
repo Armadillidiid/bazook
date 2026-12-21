@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { PRODUCTION_ENV } from "./environment.ts";
 import {
-  AVAILABILITY_ZONE_PATTERN,
   BUCKET_NAME_PATTERN,
   DEFAULTS,
   DNS_MODES,
@@ -46,13 +44,7 @@ const blueprintIdSchema = z
 
 const availabilityZoneSchema = z
   .string({ error: stringError("availabilityZone") })
-  .regex(AVAILABILITY_ZONE_PATTERN, {
-    error: invalidValue(
-      "availabilityZone",
-      `must be an availability zone in ${PRODUCTION_ENV.region}`,
-    ),
-  })
-  .default(DEFAULTS.availabilityZone);
+  .optional();
 
 const opencodeVersionSchema = z
   .string({ error: stringError("opencodeVersion") })

@@ -4,7 +4,7 @@ Bazook runs one OpenCode server on one AWS Lightsail Instance. Caddy is the only
 
 ## Deployment shape
 
-The CDK stack targets account in `eu-west-2`.
+The CDK stack resolves the target account from `CDK_DEFAULT_ACCOUNT` and the region from `CDK_DEFAULT_REGION`. The region defaults to `eu-west-2`.
 
 ```text
 CDK stack

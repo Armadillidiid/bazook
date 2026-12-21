@@ -14,7 +14,8 @@ Bazook deploys a persistent OpenCode server on one AWS Lightsail instance with A
 
 - Node.js 24 and pnpm 11.
 - AWS CLI v2 with credentials for the target account.
-- CDK bootstrapped in the production account and region: `pnpm cdk bootstrap aws://000000000000/eu-west-2`.
+- `CDK_DEFAULT_ACCOUNT` set to the target AWS account ID. `CDK_DEFAULT_REGION` is optional and defaults to `eu-west-2`.
+- CDK bootstrapped in that account and region: `pnpm cdk bootstrap aws://$CDK_DEFAULT_ACCOUNT/${CDK_DEFAULT_REGION:-eu-west-2}`.
 - The regional Lightsail default key pair for SSH. Download it from the Lightsail console if needed.
 - A DNS zone for `hostname`. Use any provider in manual mode, or a Route 53 hosted zone ID for `dnsMode=route53`.
 
@@ -49,4 +50,4 @@ For a no-domain or IP-only deployment, deploy with `-c tlsMode=http`. This mode 
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `README.md`            | Overview, requirements, quick start, and client connection.                                                                                  |
 | `docs/runbook.md`      | Configuration, deploy options, DNS and TLS setup, verification, logs, secrets, backups, restore, updates, password rotation, teardown, cost. |
-| `docs/architecture.md` | Stack design, request path, first boot, runtime supervision, backup model, and repository layout.                                            |
+| `docs/architecture.md` | Stack design, request path, first boot, runtime supervision, and backup model.                                                               |

@@ -6,7 +6,8 @@ Use this runbook to deploy, inspect, back up, restore, update, and destroy a Baz
 
 - Use Node.js 24 and pnpm 11.
 - Install AWS CLI v2 with credentials for the target account.
-- Bootstrap CDK in the production account and region: `pnpm cdk bootstrap aws://168887250584/eu-west-2`.
+- Set `CDK_DEFAULT_ACCOUNT` to the target account ID. `CDK_DEFAULT_REGION` is optional and defaults to `eu-west-2`.
+- Bootstrap CDK in that account and region: `pnpm cdk bootstrap aws://$CDK_DEFAULT_ACCOUNT/${CDK_DEFAULT_REGION:-eu-west-2}`.
 - Get the regional Lightsail default key pair for SSH. Download it from the Lightsail console if needed.
 - Prepare a DNS zone for `hostname`. Use any provider in manual mode, or a Route 53 hosted zone ID for `dnsMode=route53`.
 
@@ -22,7 +23,7 @@ Every setting has a default. Override any key with `-c key=value`.
 | `instanceName`        | `bazook`                   | Lightsail resource name prefix.                                                           |
 | `bundleId`            | `medium_3_0`               | Instance size. Changing it replaces the instance.                                         |
 | `blueprintId`         | `ubuntu_24_04`             | OS image. Changing it replaces the instance.                                              |
-| `availabilityZone`    | `eu-west-2a`               | Availability zone in `eu-west-2`.                                                         |
+| `availabilityZone`    | `<region>a`                | Availability zone in the resolved region.                                                 |
 | `opencodeVersion`     | `2.6.4`                    | Pinned OpenCode version installed at first boot.                                          |
 | `dnsMode`             | `manual`                   | `manual` creates no DNS resources. `route53` creates an A record.                         |
 | `tlsMode`             | `auto`                     | `auto` enables Caddy automatic HTTPS for `hostname`. `http` serves plain HTTP on port 80. |
@@ -31,11 +32,15 @@ Every setting has a default. Override any key with `-c key=value`.
 | `bucketName`          | `<instanceName>-<account>` | Optional override for the derived bucket name.                                            |
 | `backupRetentionDays` | `30`                       | Days to keep local and bucket backups. Accepts an integer from 1 to 3650.                 |
 
-The default bucket name is deterministic, for example `bazook-168887250584`.
+The deployment account comes from `CDK_DEFAULT_ACCOUNT` and is required. The region comes from `CDK_DEFAULT_REGION` and defaults to `eu-west-2`. The availability zone defaults to `<region>a` and must belong to the resolved region.
+
+The default bucket name is deterministic and combines `instanceName` with the resolved account ID.
 
 The deploy prints six outputs: `PublicIp`, `BucketName`, `Hostname`, `InstanceName`, `OpenCodeUrl`, and `SshCommand`. `OpenCodeUrl` is `https://<hostname>`. Caddy serves that URL once DNS points the hostname at the static IP. With `-c tlsMode=http`, Caddy serves plain HTTP on port 80 and the stack outputs `OpenCodeUrl = http://<PublicIp>`.
 
 ### Deploy
+
+The CDK CLI populates `CDK_DEFAULT_ACCOUNT` and `CDK_DEFAULT_REGION` from the active profile. Set them in the shell to override the target account or region.
 
 Run the checks and deploy with the defaults:
 

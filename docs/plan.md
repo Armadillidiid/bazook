@@ -11,7 +11,7 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 ## User Stories
 
 1. As the operator, I want to configure the deployment through CDK context, so that I do not edit source files for routine changes.
-2. As the operator, I want a production-only CDK stack for account `168887250584` in `eu-west-2`, so that deployment matches the existing repository configuration.
+2. As the operator, I want a production-only CDK stack that reads the target account from `CDK_DEFAULT_ACCOUNT` and defaults the region to `eu-west-2`, so that deployment matches the target account without hardcoding it in the repository.
 3. As the operator, I want the stack name and resource prefix to be predictable, so that Lightsail resources and outputs are easy to find.
 4. As the operator, I want the Lightsail bundle to default to `medium_3_0` but remain configurable, so that I can trade cost for capacity later.
 5. As the operator, I want the OS blueprint to default to Ubuntu 24.04 and remain configurable, so that I can adopt a newer image deliberately.
@@ -63,7 +63,7 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 
 ### Modules and responsibilities
 
-- **Configuration module**: parses CDK context into a typed validated configuration object. It owns defaults, validation, and environment selection. Existing project/environment constants remain the source of deployment account, region, and shared domain defaults.
+- **Configuration module**: parses CDK context into a typed validated configuration object. It owns defaults, validation, and environment selection. The deployment account comes from `CDK_DEFAULT_ACCOUNT`. The deployment region comes from `CDK_DEFAULT_REGION` and defaults to `eu-west-2`. Existing project/environment constants remain the source of the shared domain default.
 - **Stack module**: creates the Lightsail instance, static IP, bucket, optional Route 53 record, outputs, and auto-snapshot add-on. It is the only module that assembles infrastructure resources.
 - **User-data renderer**: pure function that reads static bootstrap assets, substitutes configuration placeholders, validates that no placeholder remains, and returns the cloud-init script. Secrets never enter this renderer from CDK context.
 - **Bootstrap assets**: static shell/config files for the instance: POSIX-sh wrapper, bash bootstrap, secrets fetch service, OpenCode systemd unit, Caddyfile, backup sync script/cron, and update script.

@@ -1,10 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENVIRONMENT, envConfig } from "../../lib/config/environment.ts";
 import { loadConfig } from "../../lib/config/load-config.ts";
+
+const TEST_ACCOUNT = "123456789012";
 
 const reader = (values: Record<string, unknown>) => (key: string) => values[key];
 
 describe("loadConfig", () => {
+  beforeEach(() => {
+    vi.stubEnv("CDK_DEFAULT_ACCOUNT", TEST_ACCOUNT);
+    vi.stubEnv("CDK_DEFAULT_REGION", undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("returns the resolved defaults when no context is set", () => {
     const config = loadConfig(reader({}));
     expect(config).toEqual({
@@ -18,16 +29,39 @@ describe("loadConfig", () => {
       dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "opencode.example.com",
-      bucketName: "bazook-168887250584",
+      bucketName: "bazook-123456789012",
       backupRetentionDays: 30,
     });
   });
 
-  it("keeps the existing production account and region", () => {
+  it("resolves the production environment from CDK environment variables", () => {
     expect(envConfig[ENVIRONMENT.PRODUCTION].env).toEqual({
-      account: "168887250584",
+      account: TEST_ACCOUNT,
       region: "eu-west-2",
     });
+
+    vi.stubEnv("CDK_DEFAULT_REGION", "us-east-1");
+    expect(envConfig[ENVIRONMENT.PRODUCTION].env).toEqual({
+      account: TEST_ACCOUNT,
+      region: "us-east-1",
+    });
+  });
+
+  it("fails clearly when CDK_DEFAULT_ACCOUNT is missing or blank", () => {
+    vi.stubEnv("CDK_DEFAULT_ACCOUNT", undefined);
+    expect(() => loadConfig(reader({}))).toThrow(/CDK_DEFAULT_ACCOUNT/);
+    expect(() => envConfig[ENVIRONMENT.PRODUCTION]).toThrow(/CDK_DEFAULT_ACCOUNT/);
+
+    vi.stubEnv("CDK_DEFAULT_ACCOUNT", "   ");
+    expect(() => loadConfig(reader({}))).toThrow(/CDK_DEFAULT_ACCOUNT/);
+  });
+
+  it("derives the default bucket name from CDK_DEFAULT_ACCOUNT", () => {
+    vi.stubEnv("CDK_DEFAULT_ACCOUNT", "987654321098");
+    expect(loadConfig(reader({})).bucketName).toBe("bazook-987654321098");
+    expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
+      "custom-box-987654321098",
+    );
   });
 
   it("applies context overrides", () => {
@@ -52,7 +86,7 @@ describe("loadConfig", () => {
       dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "test.example.com",
-      bucketName: "custom-box-168887250584",
+      bucketName: "custom-box-123456789012",
       backupRetentionDays: 30,
     });
   });
@@ -253,17 +287,37 @@ describe("loadConfig", () => {
     expect(() => loadConfig(reader({ opencodeVersion: 264 }))).toThrow(/Context "opencodeVersion"/);
   });
 
-  it("rejects an availability zone outside the production region", () => {
+  it("rejects an availability zone outside the resolved region", () => {
     expect(() => loadConfig(reader({ availabilityZone: "us-east-1a" }))).toThrow(
-      /Context "availabilityZone"/,
+      /Context "availabilityZone" must be an availability zone in eu-west-2/,
     );
   });
 
   it("resolves the deployment region and account-scoped default bucket name", () => {
     expect(loadConfig(reader({})).region).toBe("eu-west-2");
+    expect(loadConfig(reader({})).availabilityZone).toBe("eu-west-2a");
     expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
-      "custom-box-168887250584",
+      `custom-box-${TEST_ACCOUNT}`,
     );
+  });
+
+  it("uses CDK_DEFAULT_REGION and derives the default availability zone from it", () => {
+    vi.stubEnv("CDK_DEFAULT_REGION", "us-east-1");
+    const config = loadConfig(reader({}));
+    expect(config.region).toBe("us-east-1");
+    expect(config.availabilityZone).toBe("us-east-1a");
+    expect(loadConfig(reader({ availabilityZone: "us-east-1c" })).availabilityZone).toBe(
+      "us-east-1c",
+    );
+    expect(() => loadConfig(reader({ availabilityZone: "eu-west-2a" }))).toThrow(
+      /Context "availabilityZone" must be an availability zone in us-east-1/,
+    );
+  });
+
+  it("falls back to eu-west-2 when CDK_DEFAULT_REGION is unset or empty", () => {
+    expect(loadConfig(reader({})).region).toBe("eu-west-2");
+    vi.stubEnv("CDK_DEFAULT_REGION", "   ");
+    expect(loadConfig(reader({})).region).toBe("eu-west-2");
   });
 
   it("accepts a valid bucket name override", () => {

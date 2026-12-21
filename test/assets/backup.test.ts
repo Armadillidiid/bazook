@@ -12,7 +12,7 @@ describe("backup-sync.sh", () => {
   const backup = extractInstalledFile(script, "/opt/opencode/bin/backup-sync.sh");
 
   it("targets the bucket, region, retention, backup directory, and log file", () => {
-    expect(backup).toContain('BUCKET="bazook-168887250584"');
+    expect(backup).toContain('BUCKET="bazook-123456789012"');
     expect(backup).toContain('REGION="eu-west-2"');
     expect(backup).toContain('RETENTION_DAYS="${RETENTION_DAYS:-30}"');
     expect(backup).toContain('DRY_RUN="${DRY_RUN:-0}"');

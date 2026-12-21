@@ -8,7 +8,7 @@ import type { UserDataValues } from "../lib/user-data/types.ts";
 
 export const USER_DATA_FIXTURE: UserDataValues = {
   hostname: "test.example.com",
-  bucketName: "bazook-168887250584",
+  bucketName: "bazook-123456789012",
   region: "eu-west-2",
   opencodeVersion: "2.6.4",
   backupRetentionDays: 30,
