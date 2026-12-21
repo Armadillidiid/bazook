@@ -13,11 +13,11 @@ export const ENVIRONMENT = {
 export type EnvironmentName = (typeof ENVIRONMENT)[keyof typeof ENVIRONMENT];
 export type DeployedEnvironment = Exclude<EnvironmentName, typeof ENVIRONMENT.SHARED>;
 
-export const SHARED_DOMAIN = "akronrealty.co";
+export const SHARED_DOMAIN = "example.com";
 
 /** Production deployment target; `envConfig` passes these to the CDK stack. */
 export const PRODUCTION_ENV = {
-  account: "611411462849",
+  account: "168887250584",
   region: "eu-west-2",
 } as const;
 

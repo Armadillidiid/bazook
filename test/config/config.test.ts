@@ -8,7 +8,7 @@ describe("loadConfig", () => {
   it("returns the resolved defaults when no context is set", () => {
     const config = loadConfig(reader({}));
     expect(config).toEqual({
-      hostname: "opencode.akronrealty.co",
+      hostname: "opencode.example.com",
       instanceName: "bazook",
       bundleId: "medium_3_0",
       blueprintId: "ubuntu_24_04",
@@ -17,15 +17,15 @@ describe("loadConfig", () => {
       region: "eu-west-2",
       dns: { mode: "manual" },
       tlsMode: "auto",
-      recordName: "opencode.akronrealty.co",
-      bucketName: "bazook-611411462849",
+      recordName: "opencode.example.com",
+      bucketName: "bazook-168887250584",
       backupRetentionDays: 30,
     });
   });
 
   it("keeps the existing production account and region", () => {
     expect(envConfig[ENVIRONMENT.PRODUCTION].env).toEqual({
-      account: "611411462849",
+      account: "168887250584",
       region: "eu-west-2",
     });
   });
@@ -52,7 +52,7 @@ describe("loadConfig", () => {
       dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "test.example.com",
-      bucketName: "custom-box-611411462849",
+      bucketName: "custom-box-168887250584",
       backupRetentionDays: 30,
     });
   });
@@ -262,7 +262,7 @@ describe("loadConfig", () => {
   it("resolves the deployment region and account-scoped default bucket name", () => {
     expect(loadConfig(reader({})).region).toBe("eu-west-2");
     expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
-      "custom-box-611411462849",
+      "custom-box-168887250584",
     );
   });
 

@@ -14,7 +14,7 @@ and nightly SQLite-consistent state backups with configurable bucket retention.
 ## Architecture
 
 ```text
-CDK stack (account 611411462849, eu-west-2)
+CDK stack (account 168887250584, eu-west-2)
 ├── Lightsail Instance (Ubuntu 24.04, medium_3_0)
 │   ├── static IP attached
 │   ├── inbound TCP 22, 80, 443 from IPv4 and IPv6
@@ -54,7 +54,7 @@ JSDoc at each module; see Layout for paths.
 - Node.js 24 and pnpm 11
 - AWS CLI v2 with credentials for the target account
 - CDK bootstrapped in the production account and region:
-  `pnpm cdk bootstrap aws://611411462849/eu-west-2`
+  `pnpm cdk bootstrap aws://168887250584/eu-west-2`
 - The regional Lightsail default key pair for SSH (download it once from the
   Lightsail console if needed)
 - A DNS zone you control for `hostname` (any provider in manual mode, or a
@@ -76,7 +76,7 @@ Every setting has a default in `lib/config/`. Override any current key with
 
 | Key                | Default                              | Purpose                                             |
 | ------------------ | ------------------------------------ | --------------------------------------------------- |
-| `hostname`         | `opencode.akronrealty.co`            | Public FQDN without scheme                         |
+| `hostname`         | `opencode.example.com`            | Public FQDN without scheme                         |
 | `instanceName`     | `bazook`                             | Lightsail resource name prefix                      |
 | `bundleId`         | `medium_3_0`                         | Instance size; changing it replaces the instance    |
 | `blueprintId`      | `ubuntu_24_04`                       | OS image; changing it replaces the instance         |
@@ -90,7 +90,7 @@ Every setting has a default in `lib/config/`. Override any current key with
 | `backupRetentionDays` | `30`                              | Days to keep local and bucket backups               |
 
 The default bucket name is deterministic, for example
-`bazook-611411462849`. The deploy prints six outputs: `PublicIp`,
+`bazook-168887250584`. The deploy prints six outputs: `PublicIp`,
 `BucketName`, `Hostname`, `InstanceName`, `OpenCodeUrl`, and `SshCommand`.
 `OpenCodeUrl` is `https://<hostname>` and is served by Caddy once DNS points
 the hostname at the static IP. With `-c tlsMode=http`, Caddy serves plain HTTP
@@ -154,7 +154,7 @@ outputs `OpenCodeUrl = http://<PublicIp>` (`http://<static-ip>`).
 
 No DNS resources are created. Create an `A` record at any DNS provider:
 
-- Name: your configured `hostname`, for example `opencode.akronrealty.co`
+- Name: your configured `hostname`, for example `opencode.example.com`
 - Type: `A`
 - Value: the stack's `PublicIp` output (the Lightsail static IP)
 - TTL: provider default or 300 seconds

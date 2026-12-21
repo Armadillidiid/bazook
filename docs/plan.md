@@ -11,7 +11,7 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 ## User Stories
 
 1. As the operator, I want to configure the deployment through CDK context, so that I do not edit source files for routine changes.
-2. As the operator, I want a production-only CDK stack for account `611411462849` in `eu-west-2`, so that deployment matches the existing repository configuration.
+2. As the operator, I want a production-only CDK stack for account `168887250584` in `eu-west-2`, so that deployment matches the existing repository configuration.
 3. As the operator, I want the stack name and resource prefix to be predictable, so that Lightsail resources and outputs are easy to find.
 4. As the operator, I want the Lightsail bundle to default to `medium_3_0` but remain configurable, so that I can trade cost for capacity later.
 5. As the operator, I want the OS blueprint to default to Ubuntu 24.04 and remain configurable, so that I can adopt a newer image deliberately.
@@ -73,7 +73,7 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 
 CDK context keys and defaults:
 
-- `hostname`: public FQDN; default `opencode.akronrealty.co`; validated as an FQDN without scheme.
+- `hostname`: public FQDN; default `opencode.example.com`; validated as an FQDN without scheme.
 - `instanceName`: resource name prefix; default based on project name.
 - `bundleId`: default `medium_3_0`; configurable.
 - `blueprintId`: default `ubuntu_24_04`; configurable.
