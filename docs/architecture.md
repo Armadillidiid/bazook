@@ -14,7 +14,7 @@ CDK stack
 │   ├── daily AutoSnapshot at 03:00 UTC
 │   └── user data: POSIX-sh wrapper -> bash bootstrap
 │       ├── 2G /swapfile enabled and persisted in /etc/fstab
-│       ├── baseline toolchain, Node 24, pnpm 11.24.0
+│       ├── baseline toolchain, GitHub CLI, Docker Engine, Node 24, pnpm 11.24.0
 │       ├── Caddy from the official package repository
 │       ├── OpenCode installed as ubuntu at a pinned version
 │       ├── Workspace /home/ubuntu/workspace owned by ubuntu
@@ -47,11 +47,11 @@ During first boot the bootstrap does the following:
 
 1. Logs to `/var/log/opencode-bootstrap.log`. The same log is visible in the instance console output.
 2. Configures a persistent 2G `/swapfile` with a `dd` fallback when `fallocate` is unavailable. It enables the swap file with `swapon` and `/etc/fstab`.
-3. Installs `ca-certificates`, `curl`, `unzip`, and `openssl`. It then installs the baseline toolchain: `git`, `build-essential`, `python3`, `jq`, `ripgrep`, `libstdc++6`, and `libgcc-s1`. It also installs `sqlite3` and `cron` for nightly backups. `tmux` is not installed.
+3. Installs `ca-certificates`, `curl`, `unzip`, and `openssl`. It then installs the baseline toolchain: `git`, `build-essential`, `python3`, `jq`, `ripgrep`, `libstdc++6`, and `libgcc-s1`. It also installs `sqlite3` and `cron` for nightly backups. It adds official package repositories for Caddy, Docker Engine with the Compose plugin, and GitHub CLI (`gh`), enables `docker.service`, and adds `ubuntu` to the `docker` group. `tmux` is not installed.
 4. Installs Caddy from the official Caddy package repository, including the Cloudsmith GPG key and apt source. It keeps the package from running its default site until the configured Caddyfile is in place.
 5. Installs AWS CLI v2 from the official installer when `aws` is missing.
 6. Installs Node.js 24 from NodeSource and pnpm 11.24.0 globally.
-7. Creates `/opt/opencode`, `/opt/opencode/bin`, the root-owned backup directory `/opt/opencode/backups` with mode `0700`, the root-owned `/var/log/opencode-backup.log` with mode `0640`, and the persistent Workspace `/home/ubuntu/workspace` owned by `ubuntu:ubuntu`. It preconfigures no repositories and no GitHub credentials.
+7. Creates `/opt/opencode`, `/opt/opencode/bin`, the root-owned backup directory `/opt/opencode/backups` with mode `0700`, the root-owned `/var/log/opencode-backup.log` with mode `0640`, and the persistent Workspace `/home/ubuntu/workspace` owned by `ubuntu:ubuntu`. It preconfigures no repositories, GitHub credentials, or Git commit identity.
 8. Installs OpenCode from the official installer at `https://opencode.ai/v2/install` as `ubuntu`, pinned with `--version <opencodeVersion> --no-modify-path`. The binary is `/home/ubuntu/.opencode/bin/opencode`. The bootstrap verifies the installed version and adds `~/.opencode/bin` to the `ubuntu` user `PATH` in `.profile` and `.bashrc`.
 9. Writes the helper scripts under `/opt/opencode/bin/`, the systemd units under `/etc/systemd/system/`, `/etc/caddy/Caddyfile` for the configured `tlsMode`, `/etc/cron.d/opencode-backup`, and the login MOTD at `/etc/update-motd.d/99-bazook`. The manifest in `lib/user-data/manifest.ts` defines the targets and modes. The MOTD renders the OpenCode URL, reads `OPENCODE_PASSWORD` from `/opt/opencode/secrets.env` as root at login, reports the live OpenCode version with the pinned version as fallback, shows `opencode.service` and `caddy.service` status, and prints pairing and TUI commands.
 10. Validates the Caddyfile with `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, reloads systemd, enables the OpenCode units, and starts `opencode-secrets.service`.

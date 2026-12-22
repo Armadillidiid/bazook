@@ -46,8 +46,10 @@ apt_get install -y git build-essential python3 jq ripgrep libstdc++6 libgcc-s1
 echo "[bootstrap] installing sqlite3 and cron for nightly backups"
 apt_get install -y sqlite3 cron
 
-echo "[bootstrap] installing Caddy from the official package repository"
+echo "[bootstrap] adding package repositories for Caddy, Docker, and GitHub CLI"
 apt_get install -y debian-keyring debian-archive-keyring apt-transport-https gnupg
+install -d -m 0755 /etc/apt/keyrings
+
 if [ ! -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg ]; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
     | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -58,11 +60,42 @@ if [ ! -f /etc/apt/sources.list.d/caddy-stable.list ]; then
     > /etc/apt/sources.list.d/caddy-stable.list
 fi
 chmod o+r /etc/apt/sources.list.d/caddy-stable.list
+
+if [ ! -f /etc/apt/keyrings/docker.asc ]; then
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+fi
+chmod a+r /etc/apt/keyrings/docker.asc
+if [ ! -f /etc/apt/sources.list.d/docker.list ]; then
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${VERSION_CODENAME}") stable" \
+    > /etc/apt/sources.list.d/docker.list
+fi
+chmod o+r /etc/apt/sources.list.d/docker.list
+
+if [ ! -f /etc/apt/keyrings/githubcli-archive-keyring.gpg ]; then
+  curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    | gpg --dearmor --yes -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+fi
+chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+if [ ! -f /etc/apt/sources.list.d/github-cli.list ]; then
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+    > /etc/apt/sources.list.d/github-cli.list
+fi
+chmod go+r /etc/apt/sources.list.d/github-cli.list
+
 apt_get update -y
+echo "[bootstrap] installing Caddy from the official package repository"
 apt_get install -y caddy
 # The package may start with its default site; keep Caddy stopped until the
 # configured Caddyfile is in place and OpenCode is healthy on loopback.
 systemctl stop caddy.service >/dev/null 2>&1 || true
+
+echo "[bootstrap] installing Docker Engine and Compose plugin"
+apt_get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker.service
+usermod -aG docker __OPENCODE_USER__
+
+echo "[bootstrap] installing GitHub CLI"
+apt_get install -y gh
 
 if ! command -v aws >/dev/null 2>&1; then
   awscli_tmp="$(mktemp -d)"

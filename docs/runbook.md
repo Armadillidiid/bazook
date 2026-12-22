@@ -122,6 +122,23 @@ sudo journalctl -u caddy -b --no-pager
 
 An interactive SSH login prints the Bazook MOTD with the OpenCode URL, `OPENCODE_PASSWORD`, service status, workspace path, and pairing and TUI commands. Non-interactive commands such as `scp` and `ssh host command` still run the MOTD script as root but PAM does not display its text.
 
+### GitHub CLI, Docker, and Git identity
+
+Bootstrap installs GitHub CLI (`gh`) and Docker Engine with the Compose plugin. Docker runs as a system service and `ubuntu` is in the `docker` group; open a fresh SSH session after group changes before running `docker` commands. Authenticate GitHub CLI as `ubuntu` when needed:
+
+```bash
+gh auth login
+gh auth setup-git
+```
+
+Bootstrap does not configure a Git commit identity. Set `ubuntu`'s name and email so commits match the linked GitHub account; otherwise git derives an unattributed address such as `ubuntu@<hostname>`, which can block providers such as Vercel:
+
+```bash
+git config --global user.name "<your-name>"
+git config --global user.email "<github-email>"
+```
+
+
 ### Check server health
 
 ```bash

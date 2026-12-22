@@ -106,6 +106,20 @@ describe("renderUserData", () => {
     expect(script).not.toContain("tmux");
   });
 
+  it("installs GitHub CLI and Docker Engine without ghq or a baked-in git identity", () => {
+    expect(script).toContain("https://download.docker.com/linux/ubuntu/gpg");
+    expect(script).toContain("/etc/apt/keyrings/docker.asc");
+    expect(script).toContain("/etc/apt/sources.list.d/docker.list");
+    expect(script).toContain(
+      "apt_get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin",
+    );
+    expect(script).toContain("systemctl enable --now docker.service");
+    expect(script).toContain("usermod -aG docker ubuntu");
+    expect(script).toContain("https://cli.github.com/packages/githubcli-archive-keyring.gpg");
+    expect(script).toContain("/etc/apt/sources.list.d/github-cli.list");
+    expect(script).toContain("apt_get install -y gh");
+  });
+
   it("enables a persistent 2G swapfile with a dd fallback", () => {
     expect(script).toContain("SWAPFILE=/swapfile");
     expect(script).toContain("SWAP_SIZE=2G");

@@ -7,7 +7,7 @@ Bazook deploys a persistent OpenCode server on one AWS Lightsail instance with A
 - HTTPS through Caddy with automatic Let's Encrypt certificates and WebSocket and SSE streaming.
 - OpenCode in managed-service mode under systemd, bound to loopback and protected by OpenCode authentication.
 - A static IP, daily Lightsail auto-snapshots, and nightly SQLite-consistent state backups to a private retained Lightsail bucket.
-- A pinned OpenCode version, a baseline development toolchain, swap, and a persistent workspace at `/home/ubuntu/workspace`.
+- A pinned OpenCode version, a baseline development toolchain including GitHub CLI and Docker Engine with Compose, swap, and a persistent workspace at `/home/ubuntu/workspace`.
 - A colored SSH login MOTD with the OpenCode URL, server password, service status, workspace, and pairing commands.
 - Manual DNS or optional Route 53 A record management.
 

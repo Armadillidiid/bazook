@@ -30,7 +30,7 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 18. As the operator, I want the bootstrap to be idempotent across restarts, so that rebooting an instance does not rotate secrets or recreate configuration unexpectedly.
 19. As the operator, I want Lightsail's POSIX-sh user-data wrapper handled explicitly, so that the bash bootstrap runs correctly on Ubuntu.
 20. As the operator, I want OpenCode installed for the `ubuntu` user from the official installer at a pinned version, so that `opencode upgrade` can detect the curl installation method later.
-21. As the operator, I want a baseline toolchain installed (git, curl, unzip, build tools, Python 3, jq, ripgrep, Node 24, pnpm 11), so that common repositories can build and test without manual preparation.
+21. As the operator, I want a baseline toolchain installed (git, curl, unzip, build tools, Python 3, jq, ripgrep, GitHub CLI, Docker Engine with Compose, Node 24, pnpm 11), so that common repositories can be cloned, built, tested, and run without manual preparation.
 22. As the operator, I want no tmux installed by default, so that the image stays aligned with my chosen toolchain baseline.
 23. As the operator, I want a persistent workspace directory on the instance, so that cloned repositories survive service restarts and reboots.
 24. As the operator, I want no repositories or GitHub credentials preconfigured, so that I can add deploy keys or PATs deliberately after deployment.
@@ -57,7 +57,7 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 45. As the operator, I want teardown to remove the instance and static IP while retaining the bucket, so that secrets and backups are not destroyed accidentally.
 46. As the operator, I want clear redeploy handling when the retained bucket name still exists, so that a destroy/deploy cycle does not fail mysteriously.
 47. As the operator, I want synthesis tests to catch broken ports, missing outputs, wrong DNS mode behavior, and unresolved template placeholders, so that regressions are caught before deploy.
-48. As the operator, I want the repo to remain free of scheduler timers, OpenTunnel, VPN, and Docker infrastructure for now, so that the first version stays focused.
+48. As the operator, I want the repo to remain free of scheduler timers, OpenTunnel, VPN, and Docker infrastructure for running OpenCode or Caddy, so that the first version stays focused.
 
 ## Implementation Decisions
 
@@ -133,7 +133,7 @@ CDK context keys and defaults:
 - Scheduler plugin or overnight/cron OpenCode agent jobs.
 - OpenTunnel / `opencode pair --remote` remote access.
 - WireGuard, Tailscale, or other private VPN overlay.
-- Docker or container-image packaging for OpenCode or Caddy.
+- Docker or container-image packaging for OpenCode or Caddy. Docker Engine is installed only as a development tool.
 - Staging environment, multi-instance/HA, load balancer, or autoscaling.
 - Custom-patched OpenCode builds or my own package registry.
 - GitHub repository pre-cloning or automated GitHub credential provisioning.
