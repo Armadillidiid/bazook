@@ -181,10 +181,50 @@ describe("BazookLightsailStack", () => {
     }
   });
 
-  it("does not create a Lightsail bucket; durable storage lives outside the stack", () => {
-    template.resourceCountIs("AWS::Lightsail::Bucket", 0);
-    template.resourceCountIs("AWS::Lightsail::Instance", 1);
+  it("creates one private, small, retained bucket accessible only to the instance", () => {
+    template.resourceCountIs("AWS::Lightsail::Bucket", 1);
+    const bucket = firstResource(template, "AWS::Lightsail::Bucket");
+    expect(bucket.DeletionPolicy).toBe("Retain");
+    expect(bucket.UpdateReplacePolicy).toBe("Retain");
+    const properties = expectJsonObject(bucket.Properties, "bucket Properties");
+    expect(properties).toMatchObject({
+      BucketName: "bazook-123456789012",
+      BundleId: "small_1_0",
+      ObjectVersioning: false,
+      AccessRules: { GetObject: "private", AllowPublicOverrides: false },
+      ResourcesReceivingAccess: ["bazook"],
+    });
+    const tags = expectArray(properties.Tags, "bucket Tags");
+    expect(tags).toHaveLength(2);
+    expect(properties.Tags).toEqual(
+      expect.arrayContaining([
+        { Key: "project", Value: "bazook" },
+        { Key: "managed-by", Value: "cdk" },
+      ]),
+    );
+    const instanceLogicalId = Object.keys(
+      findResources(template, "AWS::Lightsail::Instance"),
+    )[0];
+    expect(dependsOnResource(bucket, instanceLogicalId)).toBe(true);
     template.hasOutput("BucketName", { Value: "bazook-123456789012" });
+  });
+
+  it("creates no Lambda functions, IAM roles, or custom resources", () => {
+    const resources = findNamedObjects(
+      template.findResources("*"),
+      "resources",
+    );
+    const resourceTypes = Object.values(resources).map((resource) =>
+      expectString(resource.Type, "resource Type"),
+    );
+    expect(resourceTypes).not.toContain("AWS::Lambda::Function");
+    expect(resourceTypes).not.toContain("AWS::IAM::Role");
+    expect(resourceTypes).not.toContain("AWS::CloudFormation::CustomResource");
+    expect(resourceTypes.filter((type) => type.startsWith("Custom::"))).toEqual(
+      [],
+    );
+    template.resourceCountIs("AWS::Lambda::Function", 0);
+    template.resourceCountIs("AWS::IAM::Role", 0);
   });
 
   it("creates one static IP attached to and dependent on the instance", () => {
@@ -380,7 +420,11 @@ describe("BazookLightsailStack", () => {
       AttachedTo: "custom-box",
       StaticIpName: "custom-box-ip",
     });
-    custom.resourceCountIs("AWS::Lightsail::Bucket", 0);
+    custom.resourceCountIs("AWS::Lightsail::Bucket", 1);
+    custom.hasResourceProperties("AWS::Lightsail::Bucket", {
+      BucketName: "bazook-123456789012",
+      ResourcesReceivingAccess: ["custom-box"],
+    });
     custom.hasOutput("BucketName", { Value: "bazook-123456789012" });
     custom.hasOutput("OpenCodeUrl", { Value: "https://box.example.com" });
     const customUserData = decodeUserData(getInstanceUserData(custom));
@@ -395,7 +439,11 @@ describe("BazookLightsailStack", () => {
       env: { account: "123456789012", region: "eu-west-2" },
     });
     const custom = Template.fromStack(stack);
-    custom.resourceCountIs("AWS::Lightsail::Bucket", 0);
+    custom.resourceCountIs("AWS::Lightsail::Bucket", 1);
+    custom.hasResourceProperties("AWS::Lightsail::Bucket", {
+      BucketName: "custom-bucket-123",
+      ResourcesReceivingAccess: ["bazook"],
+    });
     custom.hasOutput("BucketName", { Value: "custom-bucket-123" });
     expect(decodeUserData(getInstanceUserData(custom))).toContain(
       'BUCKET="custom-bucket-123"',
@@ -441,14 +489,19 @@ describe("BazookLightsailStack", () => {
     });
   });
 
-  it("keeps the derived bucket output independent of a long instance name", () => {
+  it("keeps the bucket name and access independent of a long instance name", () => {
+    const longInstanceName = "a".repeat(60);
     const app = new App();
     const stack = new BazookLightsailStack(app, "LongName", {
-      config: loadConfig((key) => ({ instanceName: "a".repeat(60) })[key]),
+      config: loadConfig((key) => ({ instanceName: longInstanceName })[key]),
       env: { account: "123456789012", region: "eu-west-2" },
     });
     const longName = Template.fromStack(stack);
-    longName.resourceCountIs("AWS::Lightsail::Bucket", 0);
+    longName.resourceCountIs("AWS::Lightsail::Bucket", 1);
+    longName.hasResourceProperties("AWS::Lightsail::Bucket", {
+      BucketName: "bazook-123456789012",
+      ResourcesReceivingAccess: [longInstanceName],
+    });
     longName.hasOutput("BucketName", { Value: "bazook-123456789012" });
   });
 });
