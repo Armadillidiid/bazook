@@ -1,6 +1,6 @@
-# Bazook: OpenCode on AWS Lightsail
+# OpenCode on AWS Lightsail
 
-Bazook deploys a persistent [OpenCode](https://opencode.ai) server on one AWS Lightsail instance with AWS CDK. Browser and terminal clients connect over HTTPS while sessions, tools, and shell commands keep running on the instance.
+CDK stack to deploy a persistent [OpenCode](https://opencode.ai) server on one AWS Lightsail instance. Browser and terminal clients connect over HTTPS while sessions, tools, and shell commands keep running on the instance.
 
 ## Architecture
 
@@ -8,17 +8,13 @@ Bazook deploys a persistent [OpenCode](https://opencode.ai) server on one AWS Li
 flowchart LR
   B["Browser"] -->|"HTTPS + WebSocket"| C["Caddy"]
   T["Local TUI"] -->|"HTTPS"| C
-  DNS["DNS A record<br/>manual or Route 53"] -.-> C
   subgraph LS["Lightsail instance"]
-    C --> OC["OpenCode server<br/>127.0.0.1:49374"]
-    OC --> DB[("SQLite state")]
-    OC --> WS[("Workspace")]
-    OC -->|"04:30 UTC backup"| BK["backups/"]
+    C --> OC["OpenCode server"]
+    OC --> DB[("SQLite")]
+    OC --> BK["backups/"]
   end
-  BK -->|"cron sync"| S3[("Lightsail bucket<br/>retained")]
-  S3 -->|"existing secrets.env"| SEC["secrets.env"]
-  SEC -->|"new secrets.env"| S3
-  SNAP["Daily AutoSnapshot<br/>03:00 UTC"] -.-> DB
+  BK -->|"cron sync"| S3[("Lightsail bucket")]
+  SNAP["Daily snapshot"] -.-> DB
 ```
 
 Caddy is the public application entry point. It terminates TLS, redirects HTTP to HTTPS, and proxies WebSocket and SSE traffic to OpenCode on `127.0.0.1:49374`.
@@ -32,7 +28,7 @@ Caddy is the public application entry point. It terminates TLS, redirects HTTP t
 
 ## Deploy
 
-Every setting has a default. The [configuration reference](docs/runbook.md#configuration-reference) lists all context keys and deploy modes. A fresh deployment creates the `BazookLightsail` stack, the instance, and the retained private bucket.
+Every setting has a default. The [configuration reference](docs/runbook.md#configuration-reference) lists all context keys and deploy modes. A fresh deployment creates the Lightsail stack, the instance, and the retained private bucket.
 
 1. Install dependencies and deploy. Set `hostname` to your domain.
 
@@ -68,7 +64,7 @@ Connect over SSH using the `SshCommand` output:
 ssh -i ~/.ssh/LightsailDefaultKey-eu-west-2.pem ubuntu@<PublicIp>
 ```
 
-The login prints the Bazook MOTD with the OpenCode URL, server password, service status, workspace path, pairing command, and TUI command.
+The login prints the MOTD with the OpenCode URL, server password, service status, workspace path, pairing command, and TUI command.
 
 Read the server password:
 
@@ -125,7 +121,7 @@ Destroy the stack:
 pnpm destroy --profile <profile>
 ```
 
-Destroy removes the instance, static IP, Route 53 record, and AutoSnapshots. The private bucket stays with `secrets.env` and backups under `s3://<BucketName>/backups/`. The workspace is not backed up by Bazook. Its canonical backup is upstream Git. The retained bucket continues to bill until you delete it.
+Destroy removes the instance, static IP, Route 53 record, and AutoSnapshots. The private bucket stays with `secrets.env` and backups under `s3://<BucketName>/backups/`. The workspace is not backed up. Its canonical backup is upstream Git. The retained bucket continues to bill until you delete it.
 
 Delete the bucket only when you want to discard the password and backups permanently:
 
@@ -136,11 +132,11 @@ aws lightsail delete-bucket --bucket-name <BucketName> --force-delete --region e
 
 Deleting the bucket permanently loses `secrets.env` and all backups. A fresh deployment creates a new bucket and generates a new password.
 
-## Redeploy FAQ
+## FAQ
 
 ### How do I redeploy with the same password and sessions?
 
-Import the retained bucket into the new stack before deploying. If the `BazookLightsail` stack already exists, use `pnpm cdk import` instead of `--import-existing-resources`.
+Import the retained bucket into the new stack before deploying. If the Lightsail stack already exists, use `pnpm cdk import` instead of `--import-existing-resources`.
 
 ```bash
 pnpm cdk deploy --import-existing-resources --profile <profile>
@@ -149,32 +145,6 @@ pnpm diff --profile <profile>
 ```
 
 Bootstrap reuses `OPENCODE_PASSWORD` from `s3://<BucketName>/secrets.env`. Update manual DNS to the new `PublicIp`. Route 53 mode updates the record automatically. Restore OpenCode sessions and configuration manually from the bucket backups with [Restore state from bucket backups](docs/runbook.md#restore-state-from-bucket-backups).
-
-### Why does deploy fail because the bucket already exists?
-
-The new stack tried to create `bazook-<account>` while a retained bucket with that name exists. Import the bucket first with the command above, then deploy. See [Bucket access and existing buckets](docs/runbook.md#bucket-access-and-existing-buckets) for the import checks.
-
-### What happens if I change `bundleId` or `blueprintId`?
-
-Changing either value replaces the instance. AutoSnapshots belong to the old instance and are deleted. The workspace does not carry over. The bucket retains its data, but a same-name replacement may not re-apply bucket access automatically. Grant access promptly:
-
-```bash
-aws lightsail set-resource-access-for-bucket \
-  --bucket-name <BucketName> \
-  --resource-name <InstanceName> \
-  --access allow \
-  --region <region>
-```
-
-Replace `<region>` with the deployment region, `eu-west-2` by default. Then restore from bucket backups if you need newer OpenCode state.
-
-### What is the difference between AutoSnapshots and bucket backups?
-
-AutoSnapshots run daily at 03:00 UTC and keep seven days. They restore the same instance and are deleted with it. Bucket backups run nightly at 04:30 UTC, survive stack deletion, and restore the OpenCode database and non-secret configuration into a fresh instance. Database backups contain sessions and provider credentials. Treat them as secrets.
-
-### How do I start with a fresh password and no old state?
-
-Destroy the stack, delete the retained bucket with the commands in [Teardown](#teardown), then deploy again. A fresh bucket generates a new `OPENCODE_PASSWORD`.
 
 ## Documentation
 
