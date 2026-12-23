@@ -1,13 +1,20 @@
 # Architecture
 
-Bazook runs one OpenCode server on one AWS Lightsail Instance. Caddy is the only public entry point. Lightsail supplies the static IP, snapshots, and private bucket.
+Bazook runs one OpenCode server on one AWS Lightsail Instance. Caddy is the only public entry point. Lightsail supplies the static IP and snapshots, while a private Lightsail bucket outside CloudFormation holds secrets and backups.
 
 ## Deployment shape
 
 The CDK stack resolves the target account from `CDK_DEFAULT_ACCOUNT` and the region from `CDK_DEFAULT_REGION`. The region defaults to `eu-west-2`.
 
 ```text
-CDK stack
+Manual one-time / durable outside CDK
+└── Lightsail Bucket (small_1_0, private, name defaults to bazook-<account>)
+    ├── secrets.env
+    └── backups/opencode-db-*.db, backups/opencode-config-*.tar.gz
+        └── instance access granted manually after each deploy:
+            aws lightsail set-resource-access-for-bucket
+
+Disposable CDK stack
 ├── Lightsail Instance (Ubuntu 24.04, medium_3_0)
 │   ├── static IP attached
 │   ├── inbound TCP 22, 80, 443 from IPv4 and IPv6
@@ -22,22 +29,19 @@ CDK stack
 │       ├── nightly backup job: SQLite .backup and non-secret config to bucket backups/
 │       ├── cron: /etc/cron.d/opencode-backup at 04:30 UTC
 │       └── login MOTD: /etc/update-motd.d/99-bazook
-├── Lightsail Bucket (small_1_0, private, retained, accessible only to the instance)
 ├── Route 53 A record (optional, only when dnsMode=route53)
 └── outputs: PublicIp, Hostname, InstanceName, OpenCodeUrl, BucketName, SshCommand
 ```
 
-The instance reaches its private bucket through Lightsail instance-to-bucket access. No AWS access keys are stored in the CDK app, template, or user data.
+The bucket is not a CloudFormation resource. Create it once manually with the configured name (default `bazook-<account>`), then grant each instance access with `aws lightsail set-resource-access-for-bucket`. The instance reaches the bucket without AWS access keys. Deleting the stack leaves the bucket untouched, and redeploying does not collide with an orphaned bucket name because the stack does not create the bucket.
 
-Module responsibilities and code-level contracts are documented in JSDoc at each module. See [Repository layout](#repository-layout) for paths.
+The instance firewall rules are explicit inbound TCP rules for 22, 80, and 443. The static IP is created by the stack and attached to the instance. No secret values are embedded in the CDK template or user data.
 
 ## Request path and trust boundaries
 
 A browser or local TUI connects to the public hostname on TCP 443. DNS resolves the hostname to the static IP. Caddy terminates TLS, obtains and renews Let's Encrypt certificates, redirects HTTP to HTTPS, and reverse-proxies requests, including WebSockets and SSE streams, to `127.0.0.1:49374`.
 
 OpenCode binds only to loopback. Caddy adds no authentication layer. OpenCode owns web authentication and pairing. The public network can reach only SSH and Caddy. The bucket and OpenCode server are not public.
-
-On first boot the bootstrap installs AWS CLI v2 and starts a oneshot systemd unit that downloads `secrets.env` from the bucket. If the object does not exist, the unit generates an `OPENCODE_PASSWORD` and uploads it. The bootstrap then configures the OpenCode managed service as `ubuntu` on `127.0.0.1:49374` with that fetched password and starts the service.
 
 ## First boot and secrets
 
@@ -62,10 +66,13 @@ During first boot the bootstrap does the following:
 
 `opencode-secrets.service` is a `Type=oneshot` unit with `RemainAfterExit=yes`, ordered after `network-online.target`. It runs `fetch-secrets.sh`, which does the following:
 
-- Retries `aws s3api head-bucket` for up to 10 minutes with 40 attempts, 15 seconds apart, while the Lightsail bucket becomes reachable.
+- Retries `aws s3api head-bucket` for up to 10 minutes with 40 attempts, 15 seconds apart, while the bucket becomes reachable.
+- After the bucket is visible, retries `head-object` and object copies on `AccessDenied`/`403`/Forbidden while manual instance-to-bucket access propagates.
 - Downloads `s3://<BucketName>/secrets.env` to `/opt/opencode/secrets.env` when the object exists. Reboots and replacement instances reuse the same `OPENCODE_PASSWORD` through this path.
 - When the object is absent (404), generates `OPENCODE_PASSWORD=$(openssl rand -hex 32)`, writes `/opt/opencode/secrets.env`, and uploads it to the bucket. It never overwrites an existing bucket object.
 - Fails on any error other than a missing object and enforces mode `0600` on the local secrets file.
+
+The operator must grant the instance access to the bucket promptly after deploy. If bootstrap times out before access is granted, grant access and replace the instance so first boot runs again.
 
 No secret values are embedded in CDK context, the CloudFormation template, or user data. The password is generated on the instance and stored only in the bucket and local secrets file.
 
@@ -80,10 +87,13 @@ No secret values are embedded in CDK context, the CloudFormation template, or us
 
 ## Backup and recovery model
 
-Bazook keeps two independent recovery layers. Lightsail AutoSnapshot captures the whole instance daily at 03:00 UTC with the Lightsail default seven-day window. The local backup job captures OpenCode state and non-secret configuration nightly at 04:30 UTC and copies the artifacts to the bucket.
+Bazook keeps two independent recovery layers:
 
-The backup job produces two artifact types. `opencode-db-<UTC stamp>.db` is a SQLite-consistent copy of the OpenCode database. It includes sessions and provider credentials and must be treated as a secret. `opencode-config-<UTC stamp>.tar.gz` contains only non-secret config files and excludes `service.json` and `cli.json`.
+1. **Lightsail AutoSnapshot:** daily at 03:00 UTC with the Lightsail default seven-day window. It recovers the whole instance only while the instance still exists. AutoSnapshots belong to the instance and are deleted with it.
+2. **Nightly OpenCode state backup:** at 04:30 UTC, the backup job writes a SQLite-consistent database copy and non-secret config archive locally and syncs them to the standalone bucket. It verifies fresh uploads and never prunes the newest valid artifact set or `secrets.env`.
 
-The bucket retains `secrets.env`, database backups, and config archives when the stack is destroyed. That retention lets a replacement instance reuse the same password and lets operators restore state from bucket backups. Lightsail bucket names are globally unique, so a redeploy with the same `bucketName` fails while the retained bucket still exists. Delete the old bucket or deploy with a different `bucketName`.
+The backup job produces `opencode-db-<UTC stamp>.db` and, when non-secret config files exist, `opencode-config-<UTC stamp>.tar.gz`. Database backups contain sessions and provider credentials and must be treated as secrets. Config archives exclude `service.json` and `cli.json`.
+
+The standalone bucket persists across `cdk destroy` and redeploy. Redeploying the stack reuses `secrets.env` (same password) and existing backups after you grant the new instance access. Restore is manual over SSH following `docs/runbook.md`. Workspace recovery is an explicit non-goal: repositories recover from upstream git remotes.
 
 Operator procedures for backups, restore, updates, password rotation, and teardown live in `docs/runbook.md`.

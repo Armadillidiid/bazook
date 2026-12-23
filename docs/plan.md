@@ -6,7 +6,7 @@ I want a persistent OpenCode server that runs on AWS Lightsail and is usable fro
 
 ## Solution
 
-One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, hosts a natively installed OpenCode server in managed-service mode under systemd. Caddy terminates HTTPS with Let's Encrypt and reverse-proxies to OpenCode on loopback. Lightsail provides a static IP, daily snapshots, and a private bucket for first-boot secrets and nightly OpenCode state backups. The instance bootstrap installs a practical development toolchain, a pinned OpenCode version, and a persistent workspace. Web clients sign in with the server password or one-time pairing links generated with `opencode pair --url`; local TUI clients connect with `opencode --server`. Deployment is configured through CDK context with sensible defaults, and DNS can be managed manually or through Route 53.
+One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, hosts a natively installed OpenCode server in managed-service mode under systemd. Caddy terminates HTTPS with Let's Encrypt and reverse-proxies to OpenCode on loopback. Lightsail provides a static IP and daily snapshots. A private Lightsail bucket outside CloudFormation holds first-boot secrets and nightly OpenCode state backups so it survives stack deletion; the operator grants each instance access manually after deploy. The instance bootstrap installs a practical development toolchain, a pinned OpenCode version, and a persistent workspace. Web clients sign in with the server password or one-time pairing links generated with `opencode pair --url`; local TUI clients connect with `opencode --server`. Deployment is configured through CDK context with sensible defaults, and DNS can be managed manually or through Route 53.
 
 ## User Stories
 
@@ -24,8 +24,8 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 12. As the operator, I want DNS configurable in manual mode, so that any DNS provider (including Cloudflare DNS-only) can point an A record at the static IP.
 13. As the operator, I want an optional Route 53 mode with a hosted zone ID, so that the A record can be managed by CDK when the domain lives in Route 53.
 14. As the operator, I want DNS mode to be explicit and validated, so that misconfiguration fails at synthesis instead of deploy.
-15. As the operator, I want a private Lightsail bucket attached to the instance, so that the instance can read secrets and write backups without AWS access keys.
-16. As the operator, I want bootstrap to fetch or generate a secrets file in the bucket, so that `OPENCODE_PASSWORD` is generated once and survives instance replacement.
+15. As the operator, I want a private standalone Lightsail bucket outside the CDK stack, with instance access granted manually after deploy, so that the instance can read secrets and write backups without AWS access keys and the bucket survives stack deletion.
+16. As the operator, I want bootstrap to fetch or generate a secrets file in the standalone bucket, so that `OPENCODE_PASSWORD` is generated once and survives stack deletion and redeployment.
 17. As the operator, I want no secrets embedded in the CDK template or user data, so that stack metadata and instance metadata do not leak credentials.
 18. As the operator, I want the bootstrap to be idempotent across restarts, so that rebooting an instance does not rotate secrets or recreate configuration unexpectedly.
 19. As the operator, I want Lightsail's POSIX-sh user-data wrapper handled explicitly, so that the bash bootstrap runs correctly on Ubuntu.
@@ -50,12 +50,12 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 38. As the operator, I want a health endpoint check on `/api/info` with Basic auth, so that I can verify the server is ready after boot or update.
 39. As the operator, I want bootstrap and service logs in predictable locations, so that failed first boots can be diagnosed.
 40. As the operator, I want a swap file enabled on the instance, so that memory spikes during builds are less likely to kill processes.
-41. As the operator, I want daily Lightsail AutoSnapshots retained for seven days, so that the whole instance can be restored after corruption.
+41. As the operator, I want daily Lightsail AutoSnapshots retained for seven days for same-instance recovery, while understanding they are deleted with the instance and are not durable across stack deletion.
 42. As the operator, I want a nightly SQLite-consistent backup of OpenCode state and configuration synced to the bucket, so that I can restore sessions and settings independently of a full snapshot.
 43. As the operator, I want backup retention to be configurable, so that bucket storage and recovery window match my preferences.
 44. As the operator, I want a documented restore procedure for both snapshots and state backups, so that recovery does not require guesswork.
-45. As the operator, I want teardown to remove the instance and static IP while retaining the bucket, so that secrets and backups are not destroyed accidentally.
-46. As the operator, I want clear redeploy handling when the retained bucket name still exists, so that a destroy/deploy cycle does not fail mysteriously.
+45. As the operator, I want teardown to remove only the instance and static IP while the standalone bucket remains outside CloudFormation, so that secrets and backups are not destroyed accidentally.
+46. As the operator, I want a simple manual grant and restore workflow after redeploy, so that a destroy/deploy cycle reuses the same bucket and backups without a bucket-name collision or custom automation.
 47. As the operator, I want synthesis tests to catch broken ports, missing outputs, wrong DNS mode behavior, and unresolved template placeholders, so that regressions are caught before deploy.
 48. As the operator, I want the repo to remain free of scheduler timers, OpenTunnel, VPN, and Docker infrastructure for running OpenCode or Caddy, so that the first version stays focused.
 
@@ -64,10 +64,10 @@ One Lightsail Ubuntu 24.04 instance, created by a provider-agnostic CDK stack, h
 ### Modules and responsibilities
 
 - **Configuration module**: parses CDK context into a typed validated configuration object. It owns defaults, validation, and environment selection. The deployment account comes from `CDK_DEFAULT_ACCOUNT`. The deployment region comes from `CDK_DEFAULT_REGION` and defaults to `eu-west-2`. Existing project/environment constants remain the source of the shared domain default.
-- **Stack module**: creates the Lightsail instance, static IP, bucket, optional Route 53 record, outputs, and auto-snapshot add-on. It is the only module that assembles infrastructure resources.
+- **Stack module**: creates the Lightsail instance, static IP, optional Route 53 record, outputs, and auto-snapshot add-on. It is the only module that assembles CDK infrastructure resources; the durable bucket lives outside the stack.
 - **User-data renderer**: pure function that reads static bootstrap assets, substitutes configuration placeholders, validates that no placeholder remains, and returns the cloud-init script. Secrets never enter this renderer from CDK context.
 - **Bootstrap assets**: static shell/config files for the instance: POSIX-sh wrapper, bash bootstrap, secrets fetch service, OpenCode systemd unit, Caddyfile, backup sync script/cron, and update script.
-- **Stack entrypoint**: instantiates the production stack with the repository's production environment config.
+- **Stack entrypoint**: instantiates the production stack with the repository's production environment config. Operators create the standalone bucket once, grant instance access after each deploy, and restore backups manually over SSH.
 
 ### Configuration decisions
 
@@ -81,7 +81,7 @@ CDK context keys and defaults:
 - `dnsMode`: `manual` (default) or `route53`; unknown values fail synthesis.
 - `hostedZoneId`: required only when `dnsMode=route53`.
 - `recordName`: optional Route 53 record name; defaults to `hostname`.
-- `bucketName`: optional override; default is deterministic and account-scoped.
+- `bucketName`: optional override; default is `bazook-<account>`, independent of `instanceName`, and must match the manually created standalone bucket.
 - `backupRetentionDays`: integer with a sensible default (30).
 - `keyPairName`: optional override; omitted uses the regional Lightsail default key.
 - `instanceName`, `bundleId`, and `blueprintId` are the only inputs that force instance replacement; DNS and firewall changes should not require replacement where AWS supports in-place updates.
@@ -108,23 +108,23 @@ CDK context keys and defaults:
 
 - User data uses a POSIX-sh wrapper that writes the bash bootstrap to a file and executes it with bash, avoiding Lightsail's shell interpretation trap.
 - Bootstrap runs as root, logs to a dedicated file, installs host packages, Caddy from its official package source, Node 24 and pnpm 11, enables swap, prepares directories/permissions, writes systemd units and Caddy config, then enables the secrets-fetch and OpenCode units.
-- Secrets fetch is a oneshot unit that retries until the bucket is reachable, downloads `secrets.env` if present, or generates `OPENCODE_PASSWORD` and uploads it if absent, with restrictive permissions. It never overwrites an existing secrets file.
-- Nightly backup creates a consistent SQLite copy of the OpenCode DB plus config snapshot into a local backup directory, syncs it to the bucket with optional dry-run, and prunes objects older than `backupRetentionDays`.
+- Secrets fetch is a oneshot unit that retries until the bucket is reachable and retries access-denied errors while manual instance-to-bucket access propagates, downloads `secrets.env` if present, or generates `OPENCODE_PASSWORD` and uploads it if absent, with restrictive permissions. It never overwrites an existing secrets file.
+- Nightly backup creates a consistent SQLite copy of the OpenCode DB plus config snapshot into a local backup directory, syncs it to the bucket with optional dry-run, verifies fresh uploads, and prunes objects older than `backupRetentionDays` without deleting the newest valid artifact set or `secrets.env`.
 - Lightsail AutoSnapshot add-on runs daily and retains Lightsail's default snapshot window.
 - Update script validates arguments, runs `opencode upgrade` as `ubuntu`, waits for the server to become healthy on `/api/info`, restarts the systemd OpenCode unit, and reports failure without leaving the operator guessing. Manual browser-SSH update uses the same upgrade command plus `systemctl restart`.
 - Health checks call `/api/info` with Basic auth using the server password and expect 200.
-- Teardown destroys instance/static IP and retains the bucket; docs include bucket deletion commands and the name-collision workaround.
+- Teardown destroys only the CDK stack (instance, static IP, DNS, AutoSnapshots). The standalone bucket stays untouched. Docs cover manual bucket creation, per-deploy access grant, manual restore, redeploy with a new static IP, and explicit bucket deletion.
 
 ### Cost and sizing
 
-- Default runtime cost is one `medium_3_0` instance plus one small Lightsail bucket; static IP attached and Lightsail snapshots are free in this configuration. Bundle and bucket settings are documented as cost levers.
+- Default runtime cost is one `medium_3_0` instance plus one separate small Lightsail bucket; static IP attached and Lightsail snapshots are free in this configuration. Bundle and bucket settings are documented as cost levers.
 
 ## Testing Decisions
 
 - Tests should assert observable infrastructure contracts (synthesized template resources/properties, rendered bootstrap content, validation outcomes), not internal helper implementation details.
 - **Configuration seam**: test defaults, context overrides, invalid hostname, invalid DNS mode, required hosted zone ID for Route 53, numeric validation for backup retention, and kind validation for version/ports.
 - **User-data renderer seam**: test that the rendered script contains the POSIX-sh wrapper, substituted config values, required asset files and units, no leftover placeholder tokens, and no secret values. Test asset changes are deterministic.
-- **Stack synthesis seam**: using CDK template assertions, verify one Lightsail instance with expected bundle/blueprint/user-data, auto-snapshot add-on, explicit IPv4/IPv6 ports, static IP dependency and attachment, bucket privacy and instance access, outputs, retained bucket policy, no secrets in user data, and Route 53 record created only in Route 53 mode. Manual mode must not create DNS resources.
+- **Stack synthesis seam**: using CDK template assertions, verify one Lightsail instance with expected bundle/blueprint/user-data, auto-snapshot add-on, explicit IPv4/IPv6 ports, static IP dependency and attachment, no Lightsail bucket resource, configured `BucketName` output, no secrets in user data, and Route 53 record created only in Route 53 mode. Manual mode must not create DNS resources.
 - **Asset behavior seam**: at minimum validate shell scripts with syntax checks and assert critical text/properties in the rendered assets (secrets fetch/upload branches, backup sync flags, update health/restart ordering, Caddy proxy target, systemd unit user/exec/restart/env). Real AWS deployment testing is manual acceptance testing rather than unit tests.
 - Prior art: the repository already uses Vitest with Node environment and TypeScript; the reference project uses Vitest + CDK assertions for config, stack template, and user-data rendering.
 
