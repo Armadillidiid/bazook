@@ -4,7 +4,8 @@ import { loadConfig } from "../../lib/config/load-config.ts";
 
 const TEST_ACCOUNT = "123456789012";
 
-const reader = (values: Record<string, unknown>) => (key: string) => values[key];
+const reader = (values: Record<string, unknown>) => (key: string) =>
+  values[key];
 
 describe("loadConfig", () => {
   beforeEach(() => {
@@ -50,17 +51,19 @@ describe("loadConfig", () => {
   it("fails clearly when CDK_DEFAULT_ACCOUNT is missing or blank", () => {
     vi.stubEnv("CDK_DEFAULT_ACCOUNT", undefined);
     expect(() => loadConfig(reader({}))).toThrow(/CDK_DEFAULT_ACCOUNT/);
-    expect(() => envConfig[ENVIRONMENT.PRODUCTION]).toThrow(/CDK_DEFAULT_ACCOUNT/);
+    expect(() => envConfig[ENVIRONMENT.PRODUCTION]).toThrow(
+      /CDK_DEFAULT_ACCOUNT/,
+    );
 
     vi.stubEnv("CDK_DEFAULT_ACCOUNT", "   ");
     expect(() => loadConfig(reader({}))).toThrow(/CDK_DEFAULT_ACCOUNT/);
   });
 
-  it("derives the default bucket name from CDK_DEFAULT_ACCOUNT", () => {
+  it("derives the default bucket name from project and CDK_DEFAULT_ACCOUNT", () => {
     vi.stubEnv("CDK_DEFAULT_ACCOUNT", "987654321098");
     expect(loadConfig(reader({})).bucketName).toBe("bazook-987654321098");
     expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
-      "custom-box-987654321098",
+      "bazook-987654321098",
     );
   });
 
@@ -86,7 +89,7 @@ describe("loadConfig", () => {
       dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "test.example.com",
-      bucketName: "custom-box-123456789012",
+      bucketName: "bazook-123456789012",
       backupRetentionDays: 30,
     });
   });
@@ -112,10 +115,18 @@ describe("loadConfig", () => {
   });
 
   it("accepts numeric and numeric-string backup retention overrides", () => {
-    expect(loadConfig(reader({ backupRetentionDays: 7 })).backupRetentionDays).toBe(7);
-    expect(loadConfig(reader({ backupRetentionDays: "14" })).backupRetentionDays).toBe(14);
-    expect(loadConfig(reader({ backupRetentionDays: "1" })).backupRetentionDays).toBe(1);
-    expect(loadConfig(reader({ backupRetentionDays: 3650 })).backupRetentionDays).toBe(3650);
+    expect(
+      loadConfig(reader({ backupRetentionDays: 7 })).backupRetentionDays,
+    ).toBe(7);
+    expect(
+      loadConfig(reader({ backupRetentionDays: "14" })).backupRetentionDays,
+    ).toBe(14);
+    expect(
+      loadConfig(reader({ backupRetentionDays: "1" })).backupRetentionDays,
+    ).toBe(1);
+    expect(
+      loadConfig(reader({ backupRetentionDays: 3650 })).backupRetentionDays,
+    ).toBe(3650);
   });
 
   it("rejects invalid backup retention values", () => {
@@ -150,7 +161,10 @@ describe("loadConfig", () => {
         recordName: "box.example.com",
       }),
     );
-    expect(config.dns).toEqual({ mode: "route53", hostedZoneId: "Z1234567890ABC" });
+    expect(config.dns).toEqual({
+      mode: "route53",
+      hostedZoneId: "Z1234567890ABC",
+    });
     expect(config.recordName).toBe("box.example.com");
   });
 
@@ -158,13 +172,17 @@ describe("loadConfig", () => {
     const config = loadConfig(reader({ hostname: "box.example.com" }));
     expect(config.recordName).toBe("box.example.com");
     expect(
-      loadConfig(reader({ hostname: "box.example.com", recordName: "app.example.com" })).recordName,
+      loadConfig(
+        reader({ hostname: "box.example.com", recordName: "app.example.com" }),
+      ).recordName,
     ).toBe("app.example.com");
   });
 
   it("rejects unknown DNS modes", () => {
     for (const dnsMode of ["cloudflare", "Route53", "automatic", "MANUAL"]) {
-      expect(() => loadConfig(reader({ dnsMode }))).toThrow(/Context "dnsMode"/);
+      expect(() => loadConfig(reader({ dnsMode }))).toThrow(
+        /Context "dnsMode"/,
+      );
     }
     expect(() => loadConfig(reader({ dnsMode: 42 }))).toThrow(/dnsMode/);
   });
@@ -177,7 +195,9 @@ describe("loadConfig", () => {
 
   it("rejects unknown TLS modes", () => {
     for (const tlsMode of ["https", "AUTO", "HTTP", "letsencrypt", "none"]) {
-      expect(() => loadConfig(reader({ tlsMode }))).toThrow(/Context "tlsMode"/);
+      expect(() => loadConfig(reader({ tlsMode }))).toThrow(
+        /Context "tlsMode"/,
+      );
     }
     expect(() => loadConfig(reader({ tlsMode: 42 }))).toThrow(/tlsMode/);
     expect(() => loadConfig(reader({ tlsMode: true }))).toThrow(/tlsMode/);
@@ -199,14 +219,16 @@ describe("loadConfig", () => {
       "Z123 abc",
       "",
     ]) {
-      expect(() => loadConfig(reader({ dnsMode: "route53", hostedZoneId }))).toThrow(
-        /Context "hostedZoneId"/,
-      );
-      expect(() => loadConfig(reader({ dnsMode: "manual", hostedZoneId }))).toThrow(
-        /Context "hostedZoneId"/,
-      );
+      expect(() =>
+        loadConfig(reader({ dnsMode: "route53", hostedZoneId })),
+      ).toThrow(/Context "hostedZoneId"/);
+      expect(() =>
+        loadConfig(reader({ dnsMode: "manual", hostedZoneId })),
+      ).toThrow(/Context "hostedZoneId"/);
     }
-    expect(() => loadConfig(reader({ hostedZoneId: 123 }))).toThrow(/hostedZoneId/);
+    expect(() => loadConfig(reader({ hostedZoneId: 123 }))).toThrow(
+      /hostedZoneId/,
+    );
   });
 
   it("rejects malformed record names", () => {
@@ -219,10 +241,14 @@ describe("loadConfig", () => {
       "app.example.com/path",
       "",
     ]) {
-      expect(() => loadConfig(reader({ recordName }))).toThrow(/Context "recordName"/);
+      expect(() => loadConfig(reader({ recordName }))).toThrow(
+        /Context "recordName"/,
+      );
     }
     expect(() => loadConfig(reader({ recordName: 42 }))).toThrow(/recordName/);
-    expect(() => loadConfig(reader({ recordName: null }))).toThrow(/Context "recordName"/);
+    expect(() => loadConfig(reader({ recordName: null }))).toThrow(
+      /Context "recordName"/,
+    );
   });
 
   it("accepts optional DNS settings in manual mode but validates them", () => {
@@ -238,9 +264,9 @@ describe("loadConfig", () => {
   });
 
   it("rejects a hostname with a scheme", () => {
-    expect(() => loadConfig(reader({ hostname: "https://opencode.example.com" }))).toThrow(
-      /Context "hostname"/,
-    );
+    expect(() =>
+      loadConfig(reader({ hostname: "https://opencode.example.com" })),
+    ).toThrow(/Context "hostname"/);
   });
 
   it("rejects an invalid instance name", () => {
@@ -250,21 +276,27 @@ describe("loadConfig", () => {
   });
 
   it("rejects malformed bundle and blueprint ids", () => {
-    expect(() => loadConfig(reader({ bundleId: "medium" }))).toThrow(/Context "bundleId"/);
+    expect(() => loadConfig(reader({ bundleId: "medium" }))).toThrow(
+      /Context "bundleId"/,
+    );
     expect(() => loadConfig(reader({ blueprintId: "ubuntu 24.04" }))).toThrow(
       /Context "blueprintId"/,
     );
   });
 
   it("rejects a non-string context value", () => {
-    expect(() => loadConfig(reader({ bundleId: 42 }))).toThrow(/Context "bundleId"/);
-    expect(() => loadConfig(reader({ hostname: 42 }))).toThrow(/Context "hostname"/);
+    expect(() => loadConfig(reader({ bundleId: 42 }))).toThrow(
+      /Context "bundleId"/,
+    );
+    expect(() => loadConfig(reader({ hostname: 42 }))).toThrow(
+      /Context "hostname"/,
+    );
   });
 
   it("accepts prerelease OpenCode version overrides", () => {
-    expect(loadConfig(reader({ opencodeVersion: "2.7.0-beta.1" })).opencodeVersion).toBe(
-      "2.7.0-beta.1",
-    );
+    expect(
+      loadConfig(reader({ opencodeVersion: "2.7.0-beta.1" })).opencodeVersion,
+    ).toBe("2.7.0-beta.1");
   });
 
   it("rejects non-semantic OpenCode versions", () => {
@@ -284,11 +316,15 @@ describe("loadConfig", () => {
   });
 
   it("rejects a non-string OpenCode version override", () => {
-    expect(() => loadConfig(reader({ opencodeVersion: 264 }))).toThrow(/Context "opencodeVersion"/);
+    expect(() => loadConfig(reader({ opencodeVersion: 264 }))).toThrow(
+      /Context "opencodeVersion"/,
+    );
   });
 
   it("rejects an availability zone outside the resolved region", () => {
-    expect(() => loadConfig(reader({ availabilityZone: "us-east-1a" }))).toThrow(
+    expect(() =>
+      loadConfig(reader({ availabilityZone: "us-east-1a" })),
+    ).toThrow(
       /Context "availabilityZone" must be an availability zone in eu-west-2/,
     );
   });
@@ -297,7 +333,7 @@ describe("loadConfig", () => {
     expect(loadConfig(reader({})).region).toBe("eu-west-2");
     expect(loadConfig(reader({})).availabilityZone).toBe("eu-west-2a");
     expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
-      `custom-box-${TEST_ACCOUNT}`,
+      `bazook-${TEST_ACCOUNT}`,
     );
   });
 
@@ -306,10 +342,12 @@ describe("loadConfig", () => {
     const config = loadConfig(reader({}));
     expect(config.region).toBe("us-east-1");
     expect(config.availabilityZone).toBe("us-east-1a");
-    expect(loadConfig(reader({ availabilityZone: "us-east-1c" })).availabilityZone).toBe(
-      "us-east-1c",
-    );
-    expect(() => loadConfig(reader({ availabilityZone: "eu-west-2a" }))).toThrow(
+    expect(
+      loadConfig(reader({ availabilityZone: "us-east-1c" })).availabilityZone,
+    ).toBe("us-east-1c");
+    expect(() =>
+      loadConfig(reader({ availabilityZone: "eu-west-2a" })),
+    ).toThrow(
       /Context "availabilityZone" must be an availability zone in us-east-1/,
     );
   });
@@ -335,20 +373,29 @@ describe("loadConfig", () => {
       "a".repeat(64),
       "",
     ]) {
-      expect(() => loadConfig(reader({ bucketName }))).toThrow(/Context "bucketName"/);
+      expect(() => loadConfig(reader({ bucketName }))).toThrow(
+        /Context "bucketName"/,
+      );
     }
   });
 
   it("rejects a non-string bucket name override", () => {
-    expect(() => loadConfig(reader({ bucketName: 42 }))).toThrow(/Context "bucketName"/);
-    expect(() => loadConfig(reader({ bucketName: null }))).toThrow(/Context "bucketName"/);
+    expect(() => loadConfig(reader({ bucketName: 42 }))).toThrow(
+      /Context "bucketName"/,
+    );
+    expect(() => loadConfig(reader({ bucketName: null }))).toThrow(
+      /Context "bucketName"/,
+    );
   });
 
-  it("rejects a derived bucket name that is too long", () => {
+  it("keeps the derived bucket name independent of a long instance name", () => {
     const instanceName = "a".repeat(60);
-    expect(() => loadConfig(reader({ instanceName }))).toThrow(/Context "bucketName"/);
-    expect(loadConfig(reader({ instanceName, bucketName: "custom-bucket-123" })).bucketName).toBe(
-      "custom-bucket-123",
+    expect(loadConfig(reader({ instanceName })).bucketName).toBe(
+      `bazook-${TEST_ACCOUNT}`,
     );
+    expect(
+      loadConfig(reader({ instanceName, bucketName: "custom-bucket-123" }))
+        .bucketName,
+    ).toBe("custom-bucket-123");
   });
 });

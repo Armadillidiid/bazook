@@ -15,21 +15,35 @@ export const USER_DATA_FIXTURE: UserDataValues = {
   tlsMode: "auto",
 };
 
-export const renderFixture = (overrides: Partial<UserDataValues> = {}): string =>
-  renderUserData({ ...USER_DATA_FIXTURE, ...overrides });
+export const renderFixture = (
+  overrides: Partial<UserDataValues> = {},
+): string => renderUserData({ ...USER_DATA_FIXTURE, ...overrides });
 
 export const readAsset = (name: string): string =>
-  readFileSync(fileURLToPath(new URL(`../assets/${name}`, import.meta.url)), "utf8");
+  readFileSync(
+    fileURLToPath(new URL(`../assets/${name}`, import.meta.url)),
+    "utf8",
+  );
 
-export const assertShellSyntax = (shell: "sh" | "bash", script: string): void => {
+export const assertShellSyntax = (
+  shell: "sh" | "bash",
+  script: string,
+): void => {
   const result = spawnSync(shell, ["-n"], { input: script, encoding: "utf8" });
   if (result.error) throw result.error;
-  expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
+  expect({ status: result.status, stderr: result.stderr }).toEqual({
+    status: 0,
+    stderr: "",
+  });
 };
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export const extractInstalledFile = (script: string, target: string): string => {
+export const extractInstalledFile = (
+  script: string,
+  target: string,
+): string => {
   const header = script.match(
     new RegExp(`^cat > ${escapeRegExp(target)} <<'([^']+)'$`, "m"),
   );
@@ -48,7 +62,8 @@ export const extractBootstrap = (script: string): string =>
 
 export const decodeUserData = (raw: unknown): string => {
   expect(typeof raw).toBe("string");
-  if (typeof raw !== "string") throw new Error("Expected user data to be a string");
+  if (typeof raw !== "string")
+    throw new Error("Expected user data to be a string");
   const userData = raw;
   const match = userData.match(
     /^#!\/bin\/sh\nset -eu\necho '([A-Za-z0-9+/=]+)' \| base64 -d \| gzip -dc > \/usr\/local\/sbin\/opencode-user-data\.sh\nchmod 0700 \/usr\/local\/sbin\/opencode-user-data\.sh\nexec \/bin\/sh \/usr\/local\/sbin\/opencode-user-data\.sh\n$/,

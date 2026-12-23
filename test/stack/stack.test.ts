@@ -19,25 +19,30 @@ type Port = {
 const isJsonObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isUnknownArray = (value: unknown): value is unknown[] => Array.isArray(value);
+const isUnknownArray = (value: unknown): value is unknown[] =>
+  Array.isArray(value);
 
 const expectJsonObject = (value: unknown, label: string): JsonObject => {
-  if (!isJsonObject(value)) throw new Error(`Expected ${label} to be an object`);
+  if (!isJsonObject(value))
+    throw new Error(`Expected ${label} to be an object`);
   return value;
 };
 
 const expectArray = (value: unknown, label: string): unknown[] => {
-  if (!isUnknownArray(value)) throw new Error(`Expected ${label} to be an array`);
+  if (!isUnknownArray(value))
+    throw new Error(`Expected ${label} to be an array`);
   return value;
 };
 
 const expectString = (value: unknown, label: string): string => {
-  if (typeof value !== "string") throw new Error(`Expected ${label} to be a string`);
+  if (typeof value !== "string")
+    throw new Error(`Expected ${label} to be a string`);
   return value;
 };
 
 const expectNumber = (value: unknown, label: string): number => {
-  if (typeof value !== "number") throw new Error(`Expected ${label} to be a number`);
+  if (typeof value !== "number")
+    throw new Error(`Expected ${label} to be a number`);
   return value;
 };
 
@@ -49,7 +54,10 @@ const expectStringArray = (value: unknown, label: string): string[] =>
 const expectPort = (value: unknown, label: string): Port => {
   const port = expectJsonObject(value, label);
   return {
-    AccessDirection: expectString(port.AccessDirection, `${label}.AccessDirection`),
+    AccessDirection: expectString(
+      port.AccessDirection,
+      `${label}.AccessDirection`,
+    ),
     FromPort: expectNumber(port.FromPort, `${label}.FromPort`),
     ToPort: expectNumber(port.ToPort, `${label}.ToPort`),
     Cidrs: expectStringArray(port.Cidrs, `${label}.Cidrs`),
@@ -74,7 +82,8 @@ const findNamedObjects = (
 const findResources = (
   template: Template,
   type: string,
-): Record<string, JsonObject> => findNamedObjects(template.findResources(type), type);
+): Record<string, JsonObject> =>
+  findNamedObjects(template.findResources(type), type);
 
 const findOutputs = (template: Template): Record<string, JsonObject> =>
   findNamedObjects(template.findOutputs("*"), "outputs");
@@ -87,11 +96,17 @@ const firstResource = (template: Template, type: string): JsonObject => {
 
 const getInstanceUserData = (template: Template): unknown => {
   const instance = firstResource(template, "AWS::Lightsail::Instance");
-  const properties = expectJsonObject(instance.Properties, "Lightsail instance Properties");
+  const properties = expectJsonObject(
+    instance.Properties,
+    "Lightsail instance Properties",
+  );
   return properties.UserData;
 };
 
-const dependsOnResource = (resource: JsonObject, logicalId: string): boolean => {
+const dependsOnResource = (
+  resource: JsonObject,
+  logicalId: string,
+): boolean => {
   const dependsOn = resource.DependsOn;
   return isUnknownArray(dependsOn)
     ? dependsOn.includes(logicalId)
@@ -154,7 +169,9 @@ describe("BazookLightsailStack", () => {
     const ports = expectArray(networking.Ports, "Lightsail instance Ports").map(
       (port, index) => expectPort(port, `Lightsail instance Ports[${index}]`),
     );
-    expect(ports.map((p) => p.FromPort).sort((a, b) => a - b)).toEqual([22, 80, 443]);
+    expect(ports.map((p) => p.FromPort).sort((a, b) => a - b)).toEqual([
+      22, 80, 443,
+    ]);
     for (const port of ports) {
       expect(port.ToPort).toBe(port.FromPort);
       expect(port.Protocol).toBe("tcp");
@@ -164,33 +181,10 @@ describe("BazookLightsailStack", () => {
     }
   });
 
-  it("creates a private, small, retained bucket accessible only to the instance", () => {
-    template.resourceCountIs("AWS::Lightsail::Bucket", 1);
-    const bucket = firstResource(template, "AWS::Lightsail::Bucket");
-    expect(bucket.DeletionPolicy).toBe("Retain");
-    const properties = expectJsonObject(
-      bucket.Properties,
-      "Lightsail bucket Properties",
-    );
-    expect(properties).toMatchObject({
-      BucketName: "bazook-123456789012",
-      BundleId: "small_1_0",
-      ObjectVersioning: false,
-      AccessRules: { GetObject: "private", AllowPublicOverrides: false },
-      ResourcesReceivingAccess: ["bazook"],
-    });
-    expect(properties.ReadOnlyAccessAccounts).toBeUndefined();
-    expect(properties.Tags).toEqual(
-      expect.arrayContaining([
-        { Key: "project", Value: "bazook" },
-        { Key: "managed-by", Value: "cdk" },
-      ]),
-    );
-
-    const instanceLogicalId = Object.keys(
-      findResources(template, "AWS::Lightsail::Instance"),
-    )[0];
-    expect(dependsOnResource(bucket, instanceLogicalId)).toBe(true);
+  it("does not create a Lightsail bucket; durable storage lives outside the stack", () => {
+    template.resourceCountIs("AWS::Lightsail::Bucket", 0);
+    template.resourceCountIs("AWS::Lightsail::Instance", 1);
+    template.hasOutput("BucketName", { Value: "bazook-123456789012" });
   });
 
   it("creates one static IP attached to and dependent on the instance", () => {
@@ -211,7 +205,9 @@ describe("BazookLightsailStack", () => {
       getInstanceUserData(template),
       "Lightsail instance UserData",
     );
-    expect(Buffer.byteLength(rawUserData, "utf8")).toBeLessThanOrEqual(16 * 1024);
+    expect(Buffer.byteLength(rawUserData, "utf8")).toBeLessThanOrEqual(
+      16 * 1024,
+    );
     expect(rawUserData).toMatch(
       /^#!\/bin\/sh\nset -eu\necho '([A-Za-z0-9+/=]+)' \| base64 -d \| gzip -dc > \/usr\/local\/sbin\/opencode-user-data\.sh\nchmod 0700 \/usr\/local\/sbin\/opencode-user-data\.sh\nexec \/bin\/sh \/usr\/local\/sbin\/opencode-user-data\.sh\n$/,
     );
@@ -225,12 +221,16 @@ describe("BazookLightsailStack", () => {
     expect(userData).toContain("/opt/opencode/bin/backup-sync.sh");
     expect(userData).toContain("/etc/cron.d/opencode-backup");
     expect(userData).toContain('RETENTION_DAYS="${RETENTION_DAYS:-30}"');
-    expect(userData).toContain("30 4 * * * root /opt/opencode/bin/backup-sync.sh");
+    expect(userData).toContain(
+      "30 4 * * * root /opt/opencode/bin/backup-sync.sh",
+    );
     expect(userData).toContain("/etc/systemd/system/opencode-secrets.service");
     expect(userData).toContain("/etc/systemd/system/opencode.service");
     expect(userData).toContain("opencode serve --service");
     expect(userData).toContain("EnvironmentFile=/opt/opencode/secrets.env");
-    expect(userData).toMatch(/^#!\/bin\/sh\ncat > \/usr\/local\/sbin\/opencode-bootstrap\.sh/);
+    expect(userData).toMatch(
+      /^#!\/bin\/sh\ncat > \/usr\/local\/sbin\/opencode-bootstrap\.sh/,
+    );
     expect(userData.match(/__[A-Z_]+__/g) ?? []).toEqual([]);
     expect(userData).not.toMatch(/OPENCODE_PASSWORD=[0-9a-f]{16,}/);
     expect(userData).not.toContain("AWS_SECRET_ACCESS_KEY");
@@ -281,7 +281,9 @@ describe("BazookLightsailStack", () => {
       Name: "opencode.example.com.",
       Type: "A",
       TTL: "300",
-      ResourceRecords: [{ "Fn::GetAtt": [Match.stringLikeRegexp("StaticIp"), "IpAddress"] }],
+      ResourceRecords: [
+        { "Fn::GetAtt": [Match.stringLikeRegexp("StaticIp"), "IpAddress"] },
+      ],
     });
     const record = firstResource(route53, "AWS::Route53::RecordSet");
     const recordLogicalId = Object.keys(
@@ -324,7 +326,14 @@ describe("BazookLightsailStack", () => {
   it("exposes the six documented outputs", () => {
     const outputs = findOutputs(template);
     expect(Object.keys(outputs).sort()).toEqual(
-      ["BucketName", "Hostname", "InstanceName", "OpenCodeUrl", "PublicIp", "SshCommand"].sort(),
+      [
+        "BucketName",
+        "Hostname",
+        "InstanceName",
+        "OpenCodeUrl",
+        "PublicIp",
+        "SshCommand",
+      ].sort(),
     );
     template.hasOutput("BucketName", { Value: "bazook-123456789012" });
     template.hasOutput("Hostname", { Value: "opencode.example.com" });
@@ -371,11 +380,8 @@ describe("BazookLightsailStack", () => {
       AttachedTo: "custom-box",
       StaticIpName: "custom-box-ip",
     });
-    custom.hasResourceProperties("AWS::Lightsail::Bucket", {
-      BucketName: "custom-box-123456789012",
-      ResourcesReceivingAccess: ["custom-box"],
-    });
-    custom.hasOutput("BucketName", { Value: "custom-box-123456789012" });
+    custom.resourceCountIs("AWS::Lightsail::Bucket", 0);
+    custom.hasOutput("BucketName", { Value: "bazook-123456789012" });
     custom.hasOutput("OpenCodeUrl", { Value: "https://box.example.com" });
     const customUserData = decodeUserData(getInstanceUserData(custom));
     expect(customUserData).toContain('--version "2.7.0"');
@@ -389,10 +395,7 @@ describe("BazookLightsailStack", () => {
       env: { account: "123456789012", region: "eu-west-2" },
     });
     const custom = Template.fromStack(stack);
-    custom.hasResourceProperties("AWS::Lightsail::Bucket", {
-      BucketName: "custom-bucket-123",
-      ResourcesReceivingAccess: ["bazook"],
-    });
+    custom.resourceCountIs("AWS::Lightsail::Bucket", 0);
     custom.hasOutput("BucketName", { Value: "custom-bucket-123" });
     expect(decodeUserData(getInstanceUserData(custom))).toContain(
       'BUCKET="custom-bucket-123"',
@@ -429,20 +432,23 @@ describe("BazookLightsailStack", () => {
       Value: {
         "Fn::Join": [
           "",
-          ["http://", { "Fn::GetAtt": [Match.stringLikeRegexp("StaticIp"), "IpAddress"] }],
+          [
+            "http://",
+            { "Fn::GetAtt": [Match.stringLikeRegexp("StaticIp"), "IpAddress"] },
+          ],
         ],
       },
     });
   });
 
-  it("rejects a derived bucket name that is not valid for Lightsail", () => {
+  it("keeps the derived bucket output independent of a long instance name", () => {
     const app = new App();
-    expect(
-      () =>
-        new BazookLightsailStack(app, "LongName", {
-          config: loadConfig((key) => ({ instanceName: "a".repeat(60) })[key]),
-          env: { account: "123456789012", region: "eu-west-2" },
-        }),
-    ).toThrow(/Context "bucketName"/);
+    const stack = new BazookLightsailStack(app, "LongName", {
+      config: loadConfig((key) => ({ instanceName: "a".repeat(60) })[key]),
+      env: { account: "123456789012", region: "eu-west-2" },
+    });
+    const longName = Template.fromStack(stack);
+    longName.resourceCountIs("AWS::Lightsail::Bucket", 0);
+    longName.hasOutput("BucketName", { Value: "bazook-123456789012" });
   });
 });
