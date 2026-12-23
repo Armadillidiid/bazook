@@ -94,19 +94,6 @@ sudo /opt/opencode/bin/update.sh 2.6.4
 
 The script upgrades OpenCode, restarts `opencode.service`, and verifies `/api/info` with the server password.
 
-## Cost
-
-
-| Resource           | Default configuration                                           |  USD / month                | 
-| ------------------ | --------------------------------------------------------------- | --------------------------------- |
-| Lightsail instance | `medium_3_0`: 2 vCPU, 4 GB RAM, 80 GB SSD, 4 TB transfer        | $24                               |
-| Lightsail bucket   | `small_1_0`: 5 GB storage, 25 GB transfer, private and retained | $1                                |
-| Static IP          | Attached to the instance                                        | $0                                |
-| AutoSnapshots      | Daily, 7-day window, incremental changed data                   | ~$0     |
-| **Total**     | Instance, bucket, static IP, and manual DNS                     | **$25+**   |
-
-See [Lightsail pricing page](https://aws.amazon.com/lightsail/pricing/).
-
 ## Teardown
 
 Run a final backup if you want state newer than the last nightly backup:
@@ -131,6 +118,37 @@ aws lightsail delete-bucket --bucket-name <BucketName> --force-delete --region e
 ```
 
 Deleting the bucket permanently loses `secrets.env` and all backups. A fresh deployment creates a new bucket and generates a new password.
+
+## Configuration reference
+
+Every setting has a default. Override any key with `-c key=value`.
+
+| Key                   | Default                | Purpose                                                                                   |
+| --------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| `hostname`            | `opencode.example.com` | Public FQDN without scheme.                                                               |
+| `instanceName`        | `bazook`               | Lightsail resource name prefix.                                                           |
+| `bundleId`            | `medium_3_0`           | Instance size. Changing it replaces the instance.                                         |
+| `blueprintId`         | `ubuntu_24_04`         | OS image. Changing it replaces the instance.                                              |
+| `availabilityZone`    | `<region>a`            | Availability zone in the resolved region.                                                 |
+| `opencodeVersion`     | `2.6.4`                | Pinned OpenCode version installed at first boot.                                          |
+| `dnsMode`             | `manual`               | `manual` creates no DNS resources. `route53` creates an A record.                         |
+| `tlsMode`             | `auto`                 | `auto` enables Caddy automatic HTTPS for `hostname`. `http` serves plain HTTP on port 80. |
+| `hostedZoneId`        | none                   | Required when `dnsMode=route53`. Route 53 hosted zone ID.                                 |
+| `recordName`          | `<hostname>`           | Optional Route 53 record FQDN. Used only in `route53` mode.                               |
+| `bucketName`          | `bazook-<account>`     | Private retained bucket in `BazookLightsail`; independent of `instanceName`.              |
+| `backupRetentionDays` | `30`                   | Days to keep local and bucket backups. Accepts an integer from 1 to 3650.                 |
+
+## Cost breakdown
+
+| Resource           | Default configuration                                           | USD / month |
+| ------------------ | --------------------------------------------------------------- | ----------- |
+| Lightsail instance | `medium_3_0`: 2 vCPU, 4 GB RAM, 80 GB SSD, 4 TB transfer        | $24         |
+| Lightsail bucket   | `small_1_0`: 5 GB storage, 25 GB transfer, private and retained | $1          |
+| Static IP          | One IPv4                                                               | $0          |
+| AutoSnapshots      | Daily x 7-day window                   | ~$0         |
+| **Total**          |                      | **$25+**    |
+
+See [Lightsail pricing page](https://aws.amazon.com/lightsail/pricing/).
 
 ## FAQ
 
