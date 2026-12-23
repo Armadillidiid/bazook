@@ -1,20 +1,13 @@
 # Architecture
 
-Bazook runs one OpenCode server on one AWS Lightsail Instance. Caddy is the only public entry point. Lightsail supplies the static IP and snapshots, while a private Lightsail bucket outside CloudFormation holds secrets and backups.
+Bazook runs one OpenCode server on one AWS Lightsail Instance. Caddy is the only public entry point. Lightsail supplies the static IP and snapshots. A single `BazookLightsail` CDK stack owns the instance, its static IP, the optional Route 53 record, the stack outputs, and a private retained Lightsail bucket holding secrets and backups.
 
 ## Deployment shape
 
 The CDK stack resolves the target account from `CDK_DEFAULT_ACCOUNT` and the region from `CDK_DEFAULT_REGION`. The region defaults to `eu-west-2`.
 
 ```text
-Manual one-time / durable outside CDK
-└── Lightsail Bucket (small_1_0, private, name defaults to bazook-<account>)
-    ├── secrets.env
-    └── backups/opencode-db-*.db, backups/opencode-config-*.tar.gz
-        └── instance access granted manually after each deploy:
-            aws lightsail set-resource-access-for-bucket
-
-Disposable CDK stack
+BazookLightsail stack (single stack)
 ├── Lightsail Instance (Ubuntu 24.04, medium_3_0)
 │   ├── static IP attached
 │   ├── inbound TCP 22, 80, 443 from IPv4 and IPv6
@@ -29,11 +22,21 @@ Disposable CDK stack
 │       ├── nightly backup job: SQLite .backup and non-secret config to bucket backups/
 │       ├── cron: /etc/cron.d/opencode-backup at 04:30 UTC
 │       └── login MOTD: /etc/update-motd.d/99-bazook
+├── Lightsail Bucket (small_1_0, private, name defaults to bazook-<account>)
+│   ├── ResourcesReceivingAccess: [instance.instanceName]
+│   ├── DeletionPolicy: Retain, UpdateReplacePolicy: Retain
+│   ├── DependsOn: instance
+│   ├── secrets.env
+│   └── backups/opencode-db-*.db, backups/opencode-config-*.tar.gz
 ├── Route 53 A record (optional, only when dnsMode=route53)
 └── outputs: PublicIp, Hostname, InstanceName, OpenCodeUrl, BucketName, SshCommand
 ```
 
-The bucket is not a CloudFormation resource. Create it once manually with the configured name (default `bazook-<account>`), then grant each instance access with `aws lightsail set-resource-access-for-bucket`. The instance reaches the bucket without AWS access keys. Deleting the stack leaves the bucket untouched, and redeploying does not collide with an orphaned bucket name because the stack does not create the bucket.
+The bucket is private with explicit `AccessRules` (no public access and no public overrides), uses bundle `small_1_0`, and takes access declaration from the instance through `ResourcesReceivingAccess: [instance.instanceName]`. It depends on the instance and is retained on stack deletion or replacement. The bucket name defaults to `bazook-<account>` and is independent of `instanceName`. The stack has no termination protection, so a fresh `pnpm deploy` creates the instance and bucket in one pass. `fetch-secrets.sh` retries until the bucket and access appear.
+
+Destroying the stack with `pnpm destroy` removes the instance, static IP, DNS record, and AutoSnapshots. The retained bucket stays behind with `secrets.env` and database and config backups. Redeploying with an existing retained or prior bucket requires importing it into the new stack with `pnpm cdk deploy --import-existing-resources --profile <profile>` (use `pnpm cdk import` only when the stack already exists). Import does not validate property values, so follow with a deploy and drift check.
+
+Replacing the instance by changing `bundleId` or `blueprintId` is a documented optional manual path. A same-name replacement likely does not re-apply bucket access automatically. The operator grants access promptly with `aws lightsail set-resource-access-for-bucket --bucket-name <BucketName> --resource-name <InstanceName> --access allow --region <region>`. Bootstrap retries while access propagates. The bucket retains secrets and OpenCode database/config backups, but the Workspace and AutoSnapshots do not survive replacement; see `docs/runbook.md`.
 
 The instance firewall rules are explicit inbound TCP rules for 22, 80, and 443. The static IP is created by the stack and attached to the instance. No secret values are embedded in the CDK template or user data.
 
@@ -67,12 +70,12 @@ During first boot the bootstrap does the following:
 `opencode-secrets.service` is a `Type=oneshot` unit with `RemainAfterExit=yes`, ordered after `network-online.target`. It runs `fetch-secrets.sh`, which does the following:
 
 - Retries `aws s3api head-bucket` for up to 10 minutes with 40 attempts, 15 seconds apart, while the bucket becomes reachable.
-- After the bucket is visible, retries `head-object` and object copies on `AccessDenied`/`403`/Forbidden while manual instance-to-bucket access propagates.
+- After the bucket is visible, retries `head-object` and object copies on `AccessDenied`/`403`/Forbidden while bucket access propagates.
 - Downloads `s3://<BucketName>/secrets.env` to `/opt/opencode/secrets.env` when the object exists. Reboots and replacement instances reuse the same `OPENCODE_PASSWORD` through this path.
 - When the object is absent (404), generates `OPENCODE_PASSWORD=$(openssl rand -hex 32)`, writes `/opt/opencode/secrets.env`, and uploads it to the bucket. It never overwrites an existing bucket object.
 - Fails on any error other than a missing object and enforces mode `0600` on the local secrets file.
 
-The operator must grant the instance access to the bucket promptly after deploy. If bootstrap times out before access is granted, grant access and replace the instance so first boot runs again.
+The bucket declares `ResourcesReceivingAccess: [instance.instanceName]`, so a fresh deployment grants the instance access as CloudFormation creates the resources. `fetch-secrets.sh` still retries while the bucket and access propagate. If access is not yet applied after a first-boot timeout, grant it manually with the Lightsail command and recover or replace the instance as documented in `docs/runbook.md`.
 
 No secret values are embedded in CDK context, the CloudFormation template, or user data. The password is generated on the instance and stored only in the bucket and local secrets file.
 
@@ -90,10 +93,10 @@ No secret values are embedded in CDK context, the CloudFormation template, or us
 Bazook keeps two independent recovery layers:
 
 1. **Lightsail AutoSnapshot:** daily at 03:00 UTC with the Lightsail default seven-day window. It recovers the whole instance only while the instance still exists. AutoSnapshots belong to the instance and are deleted with it.
-2. **Nightly OpenCode state backup:** at 04:30 UTC, the backup job writes a SQLite-consistent database copy and non-secret config archive locally and syncs them to the standalone bucket. It verifies fresh uploads and never prunes the newest valid artifact set or `secrets.env`.
+2. **Nightly OpenCode state backup:** at 04:30 UTC, the backup job writes a SQLite-consistent database copy and non-secret config archive locally and syncs them to the private retained bucket in the `BazookLightsail` stack. It verifies fresh uploads and never prunes the newest valid artifact set or `secrets.env`.
 
 The backup job produces `opencode-db-<UTC stamp>.db` and, when non-secret config files exist, `opencode-config-<UTC stamp>.tar.gz`. Database backups contain sessions and provider credentials and must be treated as secrets. Config archives exclude `service.json` and `cli.json`.
 
-The standalone bucket persists across `cdk destroy` and redeploy. Redeploying the stack reuses `secrets.env` (same password) and existing backups after you grant the new instance access. Restore is manual over SSH following `docs/runbook.md`. Workspace recovery is an explicit non-goal: repositories recover from upstream git remotes.
+The bucket persists across normal `pnpm destroy` because of its retain policies, while `BazookLightsail` destroys the instance, static IP, DNS record, and AutoSnapshots. Redeploying with that retained bucket requires importing it into the new stack first, then deploying and checking drift and access; bootstrap reuses `secrets.env` (same password) and existing backups. Replacing the instance by changing `bundleId` or `blueprintId` keeps the bucket and its data, but bucket access may need the documented manual grant. Restore is manual over SSH following `docs/runbook.md`. Workspace recovery is an explicit non-goal: repositories recover from upstream git remotes.
 
 Operator procedures for backups, restore, updates, password rotation, and teardown live in `docs/runbook.md`.

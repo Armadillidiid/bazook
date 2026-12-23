@@ -6,7 +6,7 @@ The single Lightsail server that hosts this deployment. There is one Instance pe
 
 ## Backup bucket
 
-A private standalone Lightsail bucket outside the CDK stack that stores `secrets.env`, database backups, and config archives. It survives stack deletion and redeployment. Access is granted manually to the current Instance after each deploy.
+A private Lightsail bucket in the `BazookLightsail` stack that stores `secrets.env`, database backups, and config archives. It is retained when the stack is deleted. Deploying with an existing bucket requires importing it into the stack; replacing the Instance requires re-granting bucket access manually.
 
 ## OpenCode server
 
