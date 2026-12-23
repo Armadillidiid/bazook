@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 
+# Workspace backups are an explicit non-goal: workspace recovery is canonical
+# through upstream git remotes. This job backs up only OpenCode state and config.
+
 BUCKET="__BUCKET__"
 REGION="__REGION__"
 RETENTION_DAYS="${RETENTION_DAYS:-__BACKUP_RETENTION_DAYS__}"
@@ -18,6 +21,73 @@ fail() {
   exit 1
 }
 
+newest_local_stamp() {
+  local kind="$1"
+  local newest=""
+  local path base stamp
+  shopt -s nullglob
+  if [ "${kind}" = "db" ]; then
+    for path in "${BACKUP_DIR}"/opencode-db-*.db; do
+      base="$(basename "${path}")"
+      if [[ "${base}" =~ ^opencode-db-([0-9]{8}T[0-9]{6}Z)\.db$ ]]; then
+        stamp="${BASH_REMATCH[1]}"
+        if [ -z "${newest}" ] || [[ "${stamp}" > "${newest}" ]]; then
+          newest="${stamp}"
+        fi
+      fi
+    done
+  else
+    for path in "${BACKUP_DIR}"/opencode-config-*.tar.gz; do
+      base="$(basename "${path}")"
+      if [[ "${base}" =~ ^opencode-config-([0-9]{8}T[0-9]{6}Z)\.tar\.gz$ ]]; then
+        stamp="${BASH_REMATCH[1]}"
+        if [ -z "${newest}" ] || [[ "${stamp}" > "${newest}" ]]; then
+          newest="${stamp}"
+        fi
+      fi
+    done
+  fi
+  printf '%s' "${newest}"
+}
+
+protected_local_artifact() {
+  local name="$1"
+  local stamp=""
+  if [[ "${name}" =~ ^opencode-db-([0-9]{8}T[0-9]{6}Z)\.db$ ]]; then
+    stamp="${BASH_REMATCH[1]}"
+  elif [[ "${name}" =~ ^opencode-config-([0-9]{8}T[0-9]{6}Z)\.tar\.gz$ ]]; then
+    stamp="${BASH_REMATCH[1]}"
+  else
+    return 1
+  fi
+  if [ -n "${newest_local_db_stamp}" ] && [ "${stamp}" = "${newest_local_db_stamp}" ]; then
+    return 0
+  fi
+  if [ -n "${newest_local_config_stamp}" ] && [ "${stamp}" = "${newest_local_config_stamp}" ]; then
+    return 0
+  fi
+  return 1
+}
+
+verify_upload() {
+  local artifact="$1"
+  local key="${PREFIX}$(basename "${artifact}")"
+  local expected_size remote_size head_json
+  if ! expected_size="$(stat -c %s "${artifact}")"; then
+    fail "upload verification failed: cannot read local size of ${artifact}"
+  fi
+  if ! head_json="$(aws s3api head-object --bucket "${BUCKET}" --key "${key}" --region "${REGION}" --output json)"; then
+    fail "upload verification failed: cannot read s3://${BUCKET}/${key} after sync"
+  fi
+  if ! remote_size="$(printf '%s\n' "${head_json}" | jq -er '.ContentLength')"; then
+    fail "upload verification failed: cannot read ContentLength for s3://${BUCKET}/${key}"
+  fi
+  if [ "${remote_size}" != "${expected_size}" ]; then
+    fail "upload verification failed: s3://${BUCKET}/${key} is ${remote_size} bytes, expected ${expected_size}"
+  fi
+  log "verified upload s3://${BUCKET}/${key} (${remote_size} bytes)"
+}
+
 if ! [[ "${RETENTION_DAYS}" =~ ^[1-9][0-9]*$ ]]; then
   fail "RETENTION_DAYS must be a positive integer, got '${RETENTION_DAYS}'"
 fi
@@ -30,6 +100,7 @@ DB_ARTIFACT="${BACKUP_DIR}/opencode-db-${STAMP}.db"
 CONFIG_ARTIFACT="${BACKUP_DIR}/opencode-config-${STAMP}.tar.gz"
 DB_TMP="${DB_ARTIFACT}.tmp"
 CONFIG_TMP="${CONFIG_ARTIFACT}.tmp"
+created_artifacts=()
 
 cleanup() {
   rm -f "${DB_TMP}" "${CONFIG_TMP}"
@@ -52,6 +123,7 @@ done
 if [ "${DRY_RUN}" = "1" ]; then
   log "dry-run: would create SQLite backup ${DB_ARTIFACT} from ${DB_PATH}"
   log "dry-run: would archive non-secret config from ${CONFIG_DIR} to ${CONFIG_ARTIFACT}"
+  created_artifacts+=("${DB_ARTIFACT}")
   if [ -f "${DB_PATH}" ]; then
     log "dry-run: source database present at ${DB_PATH}"
   else
@@ -59,6 +131,7 @@ if [ "${DRY_RUN}" = "1" ]; then
   fi
   if [ "${#config_files[@]}" -gt 0 ]; then
     log "dry-run: would include config files: ${config_files[*]}"
+    created_artifacts+=("${CONFIG_ARTIFACT}")
   else
     log "dry-run: no non-secret config files found; config archive would be skipped"
   fi
@@ -75,6 +148,7 @@ else
   fi
   chmod 0600 "${DB_TMP}"
   mv -f "${DB_TMP}" "${DB_ARTIFACT}"
+  created_artifacts+=("${DB_ARTIFACT}")
 
   if [ "${#config_files[@]}" -gt 0 ]; then
     log "archiving non-secret config files: ${config_files[*]}"
@@ -83,6 +157,7 @@ else
     fi
     chmod 0600 "${CONFIG_TMP}"
     mv -f "${CONFIG_TMP}" "${CONFIG_ARTIFACT}"
+    created_artifacts+=("${CONFIG_ARTIFACT}")
   else
     log "no non-secret config files found in ${CONFIG_DIR}; skipping config archive"
   fi
@@ -112,15 +187,16 @@ else
   log "sync complete"
 fi
 
-log "pruning local backups older than ${RETENTION_DAYS} days in ${BACKUP_DIR}"
-while IFS= read -r -d '' old_file; do
-  if [ "${DRY_RUN}" = "1" ]; then
-    log "dry-run: would delete local ${old_file}"
-  else
-    rm -f "${old_file}"
-    log "deleted local ${old_file}"
-  fi
-done < <(find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name 'opencode-db-*.db' -o -name 'opencode-config-*.tar.gz' \) -mtime +"${RETENTION_DAYS}" -print0 2>/dev/null || true)
+if [ "${DRY_RUN}" = "1" ]; then
+  for artifact in "${created_artifacts[@]}"; do
+    log "dry-run: would verify upload s3://${BUCKET}/${PREFIX}$(basename "${artifact}")"
+  done
+else
+  for artifact in "${created_artifacts[@]}"; do
+    verify_upload "${artifact}"
+  done
+  log "upload verification complete for stamp ${STAMP}"
+fi
 
 cutoff_epoch="$(date -u -d "${RETENTION_DAYS} days ago" +%s)"
 cutoff_iso="$(date -u -d "@${cutoff_epoch}" +%Y-%m-%dT%H:%M:%SZ)"
@@ -132,15 +208,54 @@ if ! old_keys="$(printf '%s\n' "${objects_json}" | jq -r --arg cutoff "${cutoff_
   def normalize_ts:
     sub("\\.[0-9]+"; "")
     | sub("\\+00:00$"; "Z");
-  (.Contents // [])[]
+  def artifact_stamp:
+    capture("^backups/opencode-(db|config)-(?<stamp>[0-9]{8}T[0-9]{6}Z)\\.").stamp;
+  def artifact_kind:
+    if endswith(".db") then "db" else "config" end;
+  (.Contents // []) as $contents
+  | ($contents
+     | map(select(.Key != "secrets.env"))
+     | map(select(.Key | test("^backups/(opencode-db-[0-9]{8}T[0-9]{6}Z\\.db|opencode-config-[0-9]{8}T[0-9]{6}Z\\.tar\\.gz)$")))
+     | map({stamp: (.Key | artifact_stamp), kind: (.Key | artifact_kind)})) as $artifacts
+  | ($artifacts | map(select(.kind == "db") | .stamp) | max) as $newest_db
+  | ($artifacts | map(select(.kind == "config") | .stamp) | max) as $newest_config
+  | $contents[]
   | select((.LastModified | normalize_ts | fromdateiso8601) < ($cutoff | fromdateiso8601))
-  | select(.Key | test("^backups/(opencode-db-[0-9]+T[0-9]+Z\\.db|opencode-config-[0-9]+T[0-9]+Z\\.tar\\.gz)$"))
+  | select(.Key | test("^backups/(opencode-db-[0-9]{8}T[0-9]{6}Z\\.db|opencode-config-[0-9]{8}T[0-9]{6}Z\\.tar\\.gz)$"))
+  | select(.Key != "secrets.env")
+  | select((.Key | artifact_stamp) != $newest_db and (.Key | artifact_stamp) != $newest_config)
   | .Key
 ')"; then
   fail "failed to parse bucket listing for retention pruning"
 fi
+
+log "pruning local backups older than ${RETENTION_DAYS} days in ${BACKUP_DIR}"
+newest_local_db_stamp="$(newest_local_stamp db)"
+newest_local_config_stamp="$(newest_local_stamp config)"
+while IFS= read -r -d '' old_file; do
+  base_name="$(basename "${old_file}")"
+  if ! [[ "${base_name}" =~ ^(opencode-db-[0-9]{8}T[0-9]{6}Z\.db|opencode-config-[0-9]{8}T[0-9]{6}Z\.tar\.gz)$ ]]; then
+    log "retention: ignoring unexpected file ${old_file}"
+    continue
+  fi
+  if protected_local_artifact "${base_name}"; then
+    log "retention: keeping newest valid artifact set file ${old_file}"
+    continue
+  fi
+  if [ "${DRY_RUN}" = "1" ]; then
+    log "dry-run: would delete local ${old_file}"
+  else
+    rm -f "${old_file}"
+    log "deleted local ${old_file}"
+  fi
+done < <(find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name 'opencode-db-*.db' -o -name 'opencode-config-*.tar.gz' \) -mtime +"${RETENTION_DAYS}" -print0 2>/dev/null || true)
+
 while IFS= read -r key; do
   if [ -z "${key}" ]; then
+    continue
+  fi
+  if [ "${key}" = "secrets.env" ] || ! [[ "${key}" =~ ^backups/(opencode-db-[0-9]{8}T[0-9]{6}Z\.db|opencode-config-[0-9]{8}T[0-9]{6}Z\.tar\.gz)$ ]]; then
+    log "retention: keeping protected or unrelated object s3://${BUCKET}/${key}"
     continue
   fi
   if [ "${DRY_RUN}" = "1" ]; then
