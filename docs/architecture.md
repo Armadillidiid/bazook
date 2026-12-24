@@ -29,7 +29,7 @@ OpenCodeLightsail stack (single stack)
 │   ├── secrets.env
 │   └── backups/opencode-db-*.db, backups/opencode-config-*.tar.gz
 ├── Route 53 A record (optional, only when dnsMode=route53)
-└── outputs: PublicIp, Hostname, InstanceName, OpenCodeUrl, BucketName, SshCommand
+└── outputs: PublicIp, Hostname, InstanceName, OpenCodeUrl, BucketName
 ```
 
 The bucket is private with explicit `AccessRules` (no public access and no public overrides), uses bundle `small_1_0`, and takes access declaration from the instance through `ResourcesReceivingAccess: [instance.instanceName]`. It depends on the instance and is retained on stack deletion or replacement. The bucket name defaults to `opencode-lightsail-<account>` and is independent of `instanceName`. The stack has no termination protection, so a fresh `pnpm deploy` creates the instance and bucket in one pass. `fetch-secrets.sh` retries until the bucket and access appear.

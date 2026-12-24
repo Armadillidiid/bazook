@@ -41,7 +41,7 @@ pnpm deploy --profile <profile> -c hostname=<your-domain>
 
 ### 2. Point DNS at the static IP
 
-Read the stack outputs. The deploy prints `PublicIp`, `Hostname`, `InstanceName`, `OpenCodeUrl`, `BucketName`, and `SshCommand`.
+Read the stack outputs. The deploy prints `PublicIp`, `Hostname`, `InstanceName`, `OpenCodeUrl`, and `BucketName`.
 
 In the default `manual` DNS mode, create an `A` record for `Hostname` that points to `PublicIp`. For Cloudflare, keep the record DNS-only (grey cloud). Caddy needs port 80 for Let's Encrypt HTTP-01 validation.
 
@@ -60,7 +60,7 @@ The HTTP request redirects to HTTPS. The HTTPS request returns a valid certifica
 
 ## First login
 
-Connect over SSH using the `SshCommand` output:
+Connect over SSH:
 
 ```bash
 ssh -i ~/.ssh/LightsailDefaultKey-eu-west-2.pem ubuntu@<PublicIp>

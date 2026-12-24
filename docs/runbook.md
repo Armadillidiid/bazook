@@ -37,7 +37,7 @@ The deployment account comes from `CDK_DEFAULT_ACCOUNT` and is required. The reg
 
 The default bucket name is deterministic (`opencode-lightsail-<account>`) and does not change when `instanceName` changes. The single `OpenCodeLightsail` stack creates the instance and the private retained bucket, with declarative `ResourcesReceivingAccess` granting the instance access. `pnpm deploy` deploys the stack for a fresh install. An existing retained bucket must be imported first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)).
 
-The deploy prints six outputs: `PublicIp`, `BucketName`, `Hostname`, `InstanceName`, `OpenCodeUrl`, and `SshCommand`. `OpenCodeUrl` is `https://<hostname>`. Caddy serves that URL once DNS points the hostname at the static IP. With `-c tlsMode=http`, Caddy serves plain HTTP on port 80 and the stack outputs `OpenCodeUrl = http://<PublicIp>`.
+The deploy prints five outputs: `PublicIp`, `BucketName`, `Hostname`, `InstanceName`, and `OpenCodeUrl`. `OpenCodeUrl` is `https://<hostname>`. Caddy serves that URL once DNS points the hostname at the static IP. With `-c tlsMode=http`, Caddy serves plain HTTP on port 80 and the stack outputs `OpenCodeUrl = http://<PublicIp>`.
 
 ### Deploy
 
@@ -235,7 +235,7 @@ aws lightsail get-instance --instance-name <InstanceName> --region eu-west-2
 aws lightsail get-static-ip --static-ip-name <InstanceName>-ip --region eu-west-2
 ```
 
-Connect with the `SshCommand` output:
+Connect over SSH:
 
 ```bash
 ssh -i ~/.ssh/LightsailDefaultKey-eu-west-2.pem ubuntu@<PublicIp>
@@ -304,7 +304,7 @@ Use this procedure after disk corruption or a failed instance. Data written afte
 
 1. In the Lightsail console, choose Snapshots, select an automatic snapshot of the instance, and create a new instance from it in `eu-west-2`.
 2. Detach the static IP from the old instance if it is still attached. Attach `<InstanceName>-ip` (the stack static IP) to the new instance. The public address and DNS record stay unchanged.
-3. SSH in with the `SshCommand` key and verify the stack:
+3. SSH in and verify the stack:
 
 ```bash
 sudo systemctl status opencode-secrets.service opencode.service caddy --no-pager

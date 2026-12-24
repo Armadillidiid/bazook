@@ -365,7 +365,7 @@ describe("OpenCodeLightsailStack", () => {
     });
   });
 
-  it("exposes the six documented outputs", () => {
+  it("exposes the five documented outputs", () => {
     const outputs = findOutputs(template);
     expect(Object.keys(outputs).sort()).toEqual(
       [
@@ -374,7 +374,6 @@ describe("OpenCodeLightsailStack", () => {
         "InstanceName",
         "OpenCodeUrl",
         "PublicIp",
-        "SshCommand",
       ].sort(),
     );
     template.hasOutput("BucketName", {
@@ -386,15 +385,6 @@ describe("OpenCodeLightsailStack", () => {
       Value: "https://opencode.example.com",
     });
     expect(JSON.stringify(outputs.PublicIp)).toContain("IpAddress");
-    expect(outputs.SshCommand.Value).toEqual({
-      "Fn::Join": [
-        "",
-        [
-          "ssh -i ~/.ssh/LightsailDefaultKey-eu-west-2.pem ubuntu@",
-          { "Fn::GetAtt": ["StaticIp", "IpAddress"] },
-        ],
-      ],
-    });
   });
 
   it("synthesizes context overrides", () => {
