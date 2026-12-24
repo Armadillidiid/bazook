@@ -1,6 +1,6 @@
 # Runbook
 
-Use this runbook to deploy, inspect, back up, restore, update, and destroy a Bazook deployment. Run commands on the instance through SSH unless a step says otherwise. Replace placeholders such as `<PublicIp>`, `<Hostname>`, and `<BucketName>` with your stack outputs.
+Use this runbook to deploy, inspect, back up, restore, update, and destroy a deployment. Run commands on the instance through SSH unless a step says otherwise. Replace placeholders such as `<PublicIp>`, `<Hostname>`, and `<BucketName>` with your stack outputs.
 
 ## Before you deploy
 
@@ -8,7 +8,7 @@ Use this runbook to deploy, inspect, back up, restore, update, and destroy a Baz
 - Install AWS CLI v2 with credentials for the target account.
 - Set `CDK_DEFAULT_ACCOUNT` to the target account ID. `CDK_DEFAULT_REGION` is optional and defaults to `eu-west-2`.
 - Bootstrap CDK in that account and region: `pnpm cdk bootstrap aws://$CDK_DEFAULT_ACCOUNT/${CDK_DEFAULT_REGION:-eu-west-2}`.
-- A fresh deployment creates the private Lightsail bucket in the `BazookLightsail` stack. If a retained bucket from an earlier deployment or another prior bucket already exists, import it into `BazookLightsail` first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)).
+- A fresh deployment creates the private Lightsail bucket in the `OpenCodeLightsail` stack. If a retained bucket from an earlier deployment or another prior bucket already exists, import it into `OpenCodeLightsail` first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)).
 - Get the regional Lightsail default key pair for SSH. Download it from the Lightsail console if needed.
 - Prepare a DNS zone for `hostname`. Use any provider in manual mode, or a Route 53 hosted zone ID for `dnsMode=route53`.
 
@@ -18,24 +18,24 @@ Use this runbook to deploy, inspect, back up, restore, update, and destroy a Baz
 
 Every setting has a default. Override any key with `-c key=value`.
 
-| Key                   | Default                | Purpose                                                                                   |
-| --------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
-| `hostname`            | `opencode.example.com` | Public FQDN without scheme.                                                               |
-| `instanceName`        | `bazook`               | Lightsail resource name prefix.                                                           |
-| `bundleId`            | `medium_3_0`           | Instance size. Changing it replaces the instance.                                         |
-| `blueprintId`         | `ubuntu_24_04`         | OS image. Changing it replaces the instance.                                              |
-| `availabilityZone`    | `<region>a`            | Availability zone in the resolved region.                                                 |
-| `opencodeVersion`     | `2.6.4`                | Pinned OpenCode version installed at first boot.                                          |
-| `dnsMode`             | `manual`               | `manual` creates no DNS resources. `route53` creates an A record.                         |
-| `tlsMode`             | `auto`                 | `auto` enables Caddy automatic HTTPS for `hostname`. `http` serves plain HTTP on port 80. |
-| `hostedZoneId`        | none                   | Required when `dnsMode=route53`. Route 53 hosted zone ID.                                 |
-| `recordName`          | `<hostname>`           | Optional Route 53 record FQDN. Used only in `route53` mode.                               |
-| `bucketName`          | `bazook-<account>`     | Private retained bucket in `BazookLightsail`; independent of `instanceName`.              |
-| `backupRetentionDays` | `30`                   | Days to keep local and bucket backups. Accepts an integer from 1 to 3650.                 |
+| Key                   | Default                        | Purpose                                                                                   |
+| --------------------- | ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `hostname`            | `opencode.example.com`         | Public FQDN without scheme.                                                               |
+| `instanceName`        | `opencode-lightsail`           | Lightsail resource name prefix.                                                           |
+| `bundleId`            | `medium_3_0`                   | Instance size. Changing it replaces the instance.                                         |
+| `blueprintId`         | `ubuntu_24_04`                 | OS image. Changing it replaces the instance.                                              |
+| `availabilityZone`    | `<region>a`                    | Availability zone in the resolved region.                                                 |
+| `opencodeVersion`     | `2.6.4`                        | Pinned OpenCode version installed at first boot.                                          |
+| `dnsMode`             | `manual`                       | `manual` creates no DNS resources. `route53` creates an A record.                         |
+| `tlsMode`             | `auto`                         | `auto` enables Caddy automatic HTTPS for `hostname`. `http` serves plain HTTP on port 80. |
+| `hostedZoneId`        | none                           | Required when `dnsMode=route53`. Route 53 hosted zone ID.                                 |
+| `recordName`          | `<hostname>`                   | Optional Route 53 record FQDN. Used only in `route53` mode.                               |
+| `bucketName`          | `opencode-lightsail-<account>` | Private retained bucket in `OpenCodeLightsail`; independent of `instanceName`.            |
+| `backupRetentionDays` | `30`                           | Days to keep local and bucket backups. Accepts an integer from 1 to 3650.                 |
 
 The deployment account comes from `CDK_DEFAULT_ACCOUNT` and is required. The region comes from `CDK_DEFAULT_REGION` and defaults to `eu-west-2`. The availability zone defaults to `<region>a` and must belong to the resolved region.
 
-The default bucket name is deterministic (`bazook-<account>`) and does not change when `instanceName` changes. The single `BazookLightsail` stack creates the instance and the private retained bucket, with declarative `ResourcesReceivingAccess` granting the instance access. `pnpm deploy` deploys the stack for a fresh install. An existing retained bucket must be imported first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)).
+The default bucket name is deterministic (`opencode-lightsail-<account>`) and does not change when `instanceName` changes. The single `OpenCodeLightsail` stack creates the instance and the private retained bucket, with declarative `ResourcesReceivingAccess` granting the instance access. `pnpm deploy` deploys the stack for a fresh install. An existing retained bucket must be imported first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)).
 
 The deploy prints six outputs: `PublicIp`, `BucketName`, `Hostname`, `InstanceName`, `OpenCodeUrl`, and `SshCommand`. `OpenCodeUrl` is `https://<hostname>`. Caddy serves that URL once DNS points the hostname at the static IP. With `-c tlsMode=http`, Caddy serves plain HTTP on port 80 and the stack outputs `OpenCodeUrl = http://<PublicIp>`.
 
@@ -85,15 +85,15 @@ pnpm deploy --profile <your-profile> \
 
 ### Bucket access and existing buckets
 
-A fresh `pnpm deploy` creates the private bucket in the single `BazookLightsail` stack with `ResourcesReceivingAccess: [instance.instanceName]`, private `AccessRules`, bundle `small_1_0`, and retain policies. CloudFormation applies the access declaration as the bucket and instance are created, so no manual grant is required. `fetch-secrets.sh` retries while the bucket becomes reachable and access propagates.
+A fresh `pnpm deploy` creates the private bucket in the single `OpenCodeLightsail` stack with `ResourcesReceivingAccess: [instance.instanceName]`, private `AccessRules`, bundle `small_1_0`, and retain policies. CloudFormation applies the access declaration as the bucket and instance are created, so no manual grant is required. `fetch-secrets.sh` retries while the bucket becomes reachable and access propagates.
 
-If a retained bucket from an earlier deployment or another prior bucket already exists, import it into `BazookLightsail` before deploying:
+If a retained bucket from an earlier deployment or another prior bucket already exists, import it into `OpenCodeLightsail` before deploying:
 
 ```bash
 pnpm cdk deploy --import-existing-resources --profile <your-profile>
 ```
 
-Use `pnpm cdk import --profile <your-profile>` instead only when the `BazookLightsail` stack already exists and you are adopting a resource into it. The bucket name must match the configured `bucketName` (default `bazook-<account>`), and the stack keeps the bucket with `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain`.
+Use `pnpm cdk import --profile <your-profile>` instead only when the `OpenCodeLightsail` stack already exists and you are adopting a resource into it. The bucket name must match the configured `bucketName` (default `opencode-lightsail-<account>`), and the stack keeps the bucket with `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain`.
 
 Import does not validate property values and does not apply template updates. After import, run a follow-up deploy and check drift and bucket access before relying on the instance:
 
@@ -121,7 +121,7 @@ aws lightsail set-resource-access-for-bucket \
 
 Replace `<region>` with the deployment region, `eu-west-2` by default. Run the command as soon as the new instance exists while `opencode-secrets.service` and `fetch-secrets.sh` retry. Bootstrap retries `head-bucket` for up to 10 minutes and retries `AccessDenied` while access propagates. If first boot times out because the grant was late, grant access and then replace or recover the instance as appropriate; do not assume the retry loop resumes after bootstrap fails. Check `/var/log/opencode-bootstrap.log` and `opencode-secrets.service` state.
 
-The bucket retains `secrets.env` and OpenCode database and config backups across replacement, so the replacement instance reuses the same password and can restore OpenCode state manually over SSH using [Restore state from bucket backups](#restore-state-from-bucket-backups). Workspace `/home/ubuntu/workspace` is not backed up by Bazook; its canonical backup is upstream git. AutoSnapshots belong to the old instance and are deleted when it is replaced. Run a final backup before replacing if you need state newer than the last nightly backup.
+The bucket retains `secrets.env` and OpenCode database and config backups across replacement, so the replacement instance reuses the same password and can restore OpenCode state manually over SSH using [Restore state from bucket backups](#restore-state-from-bucket-backups). Workspace `/home/ubuntu/workspace` is not backed up by the stack; its canonical backup is upstream git. AutoSnapshots belong to the old instance and are deleted when it is replaced. Run a final backup before replacing if you need state newer than the last nightly backup.
 
 ### DNS and TLS modes
 
@@ -161,7 +161,7 @@ sudo journalctl -u caddy -b --no-pager
 
 ### Login MOTD
 
-An interactive SSH login prints the Bazook MOTD with the OpenCode URL, `OPENCODE_PASSWORD`, service status, workspace path, and pairing and TUI commands. Non-interactive commands such as `scp` and `ssh host command` still run the MOTD script as root but PAM does not display its text.
+An interactive SSH login prints the MOTD with the OpenCode URL, `OPENCODE_PASSWORD`, service status, workspace path, and pairing and TUI commands. Non-interactive commands such as `scp` and `ssh host command` still run the MOTD script as root but PAM does not display its text.
 
 ### GitHub CLI, Docker, and Git identity
 
@@ -295,7 +295,7 @@ sudo DRY_RUN=1 RETENTION_DAYS=7 /opt/opencode/bin/backup-sync.sh
 - `s3://<BucketName>/secrets.env`: generated server password. It is retained across instance replacement and is not part of the database or config backups.
 - `opencode-db-<UTC stamp>.db`: full OpenCode SQLite state. It contains sessions and provider credentials or OAuth tokens configured through OpenCode. Treat every database backup as a secret.
 - `opencode-config-<UTC stamp>.tar.gz`: non-secret configuration files only. Secrets such as `service.json` and `cli.json` are excluded.
-- The Lightsail bucket is private, lives in the `BazookLightsail` stack, and is retained across stack deletion. Bucket access is declared with `ResourcesReceivingAccess`; an imported bucket may need a follow-up deploy and drift check, and a replacement instance may need the optional manual grant. Anyone with bucket or instance access can read the password, database, and provider credentials.
+- The Lightsail bucket is private, lives in the `OpenCodeLightsail` stack, and is retained across stack deletion. Bucket access is declared with `ResourcesReceivingAccess`; an imported bucket may need a follow-up deploy and drift check, and a replacement instance may need the optional manual grant. Anyone with bucket or instance access can read the password, database, and provider credentials.
 - The workspace is not backed up. Its canonical backup is upstream git.
 
 ### Restore a whole instance from a Lightsail snapshot
@@ -318,7 +318,7 @@ The snapshot contains local backups, secrets, config, and the workspace as of th
 
 Use this procedure to restore OpenCode sessions and configuration into a fresh instance while reusing the retained bucket secrets. The bucket keeps `secrets.env`, so the fresh instance boots with the same password. On a fresh deploy, declarative `ResourcesReceivingAccess` grants the new instance bucket access automatically; a replacement instance may need the manual grant from [Resize or replace the instance (optional)](#resize-or-replace-the-instance-optional). Bootstrap recreates the managed service configuration.
 
-1. Deploy or redeploy `BazookLightsail` with the same bucket configuration and wait for bootstrap to finish. If the bucket already exists from a retained or prior deployment, import it into the stack first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)) and check access after the deploy and drift check. Verify OpenCode is healthy.
+1. Deploy or redeploy `OpenCodeLightsail` with the same bucket configuration and wait for bootstrap to finish. If the bucket already exists from a retained or prior deployment, import it into the stack first (see [Bucket access and existing buckets](#bucket-access-and-existing-buckets)) and check access after the deploy and drift check. Verify OpenCode is healthy.
 2. SSH in, stop OpenCode, and list available backups:
 
 ```bash
@@ -426,7 +426,7 @@ Destroy the stack:
 pnpm destroy --profile <your-profile>
 ```
 
-`pnpm destroy` destroys the single `BazookLightsail` stack. It removes the instance, static IP, DNS record, and AutoSnapshots. The private bucket is retained and stays behind with `secrets.env`, database backups, and config archives. The stack has no termination protection.
+`pnpm destroy` destroys the single `OpenCodeLightsail` stack. It removes the instance, static IP, DNS record, and AutoSnapshots. The private bucket is retained and stays behind with `secrets.env`, database backups, and config archives. The stack has no termination protection.
 
 To redeploy with the same durable state:
 
@@ -463,6 +463,6 @@ Deleting the bucket permanently loses `secrets.env` and all backups. A later fre
 ## Cost levers
 
 - **Instance bundle (`bundleId`):** Defaults to `medium_3_0`. A smaller Lightsail bundle lowers the monthly price if builds fit. A larger bundle adds memory and CPU. Changing `bundleId` or `blueprintId` replaces the instance.
-- **Bucket size and retention:** The `BazookLightsail` private bucket uses Lightsail `small_1_0`. Keep `backupRetentionDays` modest, with a default of 30, to cap the number and size of database and config artifacts retained locally and in the bucket. Workspace git repositories are not backed up here. Their canonical backup is upstream git.
+- **Bucket size and retention:** The `OpenCodeLightsail` private bucket uses Lightsail `small_1_0`. Keep `backupRetentionDays` modest, with a default of 30, to cap the number and size of database and config artifacts retained locally and in the bucket. Workspace git repositories are not backed up here. Their canonical backup is upstream git.
 - **DNS mode:** `manual` creates no DNS resources in the stack. `route53` creates one A record in an existing hosted zone. Standard Route 53 query and hosted zone charges apply if you do not already pay for that zone.
 - **Snapshots and static IP:** Automatic daily snapshots use the Lightsail default seven-day window and are deleted with the instance; they are not durable across stack deletion. Extra manual snapshots or additional instances add cost. The static IP has no extra charge while it is attached to a running instance. Destroying the stack releases it; redeploy creates a new one.

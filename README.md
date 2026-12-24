@@ -123,20 +123,20 @@ Deleting the bucket permanently loses `secrets.env` and all backups. A fresh dep
 
 Every setting has a default. Override any key with `-c key=value`.
 
-| Key                   | Default                | Purpose                                                                                   |
-| --------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
-| `hostname`            | `opencode.example.com` | Public FQDN without scheme.                                                               |
-| `instanceName`        | `bazook`               | Lightsail resource name prefix.                                                           |
-| `bundleId`            | `medium_3_0`           | Instance size. Changing it replaces the instance.                                         |
-| `blueprintId`         | `ubuntu_24_04`         | OS image. Changing it replaces the instance.                                              |
-| `availabilityZone`    | `<region>a`            | Availability zone in the resolved region.                                                 |
-| `opencodeVersion`     | `2.6.4`                | Pinned OpenCode version installed at first boot.                                          |
-| `dnsMode`             | `manual`               | `manual` creates no DNS resources. `route53` creates an A record.                         |
-| `tlsMode`             | `auto`                 | `auto` enables Caddy automatic HTTPS for `hostname`. `http` serves plain HTTP on port 80. |
-| `hostedZoneId`        | none                   | Required when `dnsMode=route53`. Route 53 hosted zone ID.                                 |
-| `recordName`          | `<hostname>`           | Optional Route 53 record FQDN. Used only in `route53` mode.                               |
-| `bucketName`          | `bazook-<account>`     | Private retained bucket in `BazookLightsail`; independent of `instanceName`.              |
-| `backupRetentionDays` | `30`                   | Days to keep local and bucket backups. Accepts an integer from 1 to 3650.                 |
+| Key                   | Default                        | Purpose                                                                                   |
+| --------------------- | ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `hostname`            | `opencode.example.com`         | Public FQDN without scheme.                                                               |
+| `instanceName`        | `opencode-lightsail`           | Lightsail resource name prefix.                                                           |
+| `bundleId`            | `medium_3_0`                   | Instance size. Changing it replaces the instance.                                         |
+| `blueprintId`         | `ubuntu_24_04`                 | OS image. Changing it replaces the instance.                                              |
+| `availabilityZone`    | `<region>a`                    | Availability zone in the resolved region.                                                 |
+| `opencodeVersion`     | `2.6.4`                        | Pinned OpenCode version installed at first boot.                                          |
+| `dnsMode`             | `manual`                       | `manual` creates no DNS resources. `route53` creates an A record.                         |
+| `tlsMode`             | `auto`                         | `auto` enables Caddy automatic HTTPS for `hostname`. `http` serves plain HTTP on port 80. |
+| `hostedZoneId`        | none                           | Required when `dnsMode=route53`. Route 53 hosted zone ID.                                 |
+| `recordName`          | `<hostname>`                   | Optional Route 53 record FQDN. Used only in `route53` mode.                               |
+| `bucketName`          | `opencode-lightsail-<account>` | Private retained bucket in `OpenCodeLightsail`; independent of `instanceName`.            |
+| `backupRetentionDays` | `30`                           | Days to keep local and bucket backups. Accepts an integer from 1 to 3650.                 |
 
 ## Cost breakdown
 
@@ -168,5 +168,3 @@ Bootstrap reuses `OPENCODE_PASSWORD` from `s3://<BucketName>/secrets.env`. Updat
 
 - [Runbook](docs/runbook.md): configuration reference, existing bucket import, deploy options, DNS and TLS setup, verification, logs, secrets, backups, restore, updates, password rotation, teardown, and cost levers.
 - [Architecture](docs/architecture.md): stack design, request path, first boot, runtime supervision, and backup model.
-- [OpenCode documentation](https://opencode.ai/docs/): OpenCode CLI, web UI, and server docs.
-- [Lightsail pricing](https://aws.amazon.com/lightsail/pricing/): current prices and overage rates.

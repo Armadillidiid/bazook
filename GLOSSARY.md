@@ -6,7 +6,7 @@ The single Lightsail server that hosts this deployment. There is one Instance pe
 
 ## Backup bucket
 
-A private Lightsail bucket in the `BazookLightsail` stack that stores `secrets.env`, database backups, and config archives. It is retained when the stack is deleted. Deploying with an existing bucket requires importing it into the stack; replacing the Instance requires re-granting bucket access manually.
+A private Lightsail bucket in the `OpenCodeLightsail` stack that stores `secrets.env`, database backups, and config archives. It is retained when the stack is deleted. Deploying with an existing bucket requires importing it into the stack; replacing the Instance requires re-granting bucket access manually.
 
 ## OpenCode server
 
@@ -14,7 +14,7 @@ The long-running OpenCode process on the Instance. It owns sessions, configurati
 
 ## Workspace
 
-The persistent directory on the Instance where repositories are cloned and agents run. Its canonical backup is the upstream git remotes; Bazook does not back it up.
+The persistent directory on the Instance where repositories are cloned and agents run. Its canonical backup is the upstream git remotes; The stack does not back up the Workspace.
 
 ## Client
 
