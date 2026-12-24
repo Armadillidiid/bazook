@@ -14,7 +14,7 @@ describe("fetch-secrets.sh", () => {
   );
 
   it("targets the private bucket, region, and secrets file", () => {
-    expect(fetch).toContain('BUCKET="bazook-123456789012"');
+    expect(fetch).toContain('BUCKET="opencode-lightsail-123456789012"');
     expect(fetch).toContain('REGION="eu-west-2"');
     expect(fetch).toContain('KEY="secrets.env"');
     expect(fetch).toContain('TARGET="/opt/opencode/secrets.env"');

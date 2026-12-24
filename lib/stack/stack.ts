@@ -4,18 +4,22 @@ import { createPrivateBucket } from "./bucket.ts";
 import { createDnsRecord } from "./dns.ts";
 import { createInstanceResources } from "./instance.ts";
 import { createOutputs } from "./outputs.ts";
-import type { BazookLightsailStackProps } from "./types.ts";
+import type { OpenCodeLightsailStackProps } from "./types.ts";
 
-export type { BazookLightsailStackProps } from "./types.ts";
+export type { OpenCodeLightsailStackProps } from "./types.ts";
 
 /**
- * Composes one Bazook deployment in a single stack: instance and static IP,
+ * Composes one deployment in a single stack: instance and static IP,
  * private retained bucket accessible only to that instance, optional Route 53
  * A record (route53 mode only), and the six stack outputs. No secret values are
  * embedded in the template. Destroying the stack retains the bucket.
  */
-export class BazookLightsailStack extends Stack {
-  constructor(scope: Construct, id: string, props: BazookLightsailStackProps) {
+export class OpenCodeLightsailStack extends Stack {
+  constructor(
+    scope: Construct,
+    id: string,
+    props: OpenCodeLightsailStackProps,
+  ) {
     super(scope, id, props);
     const { config } = props;
 

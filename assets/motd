@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bazook login MOTD: shows OpenCode access details and live service state.
+# Login MOTD: shows OpenCode access details and live service state.
 # Runs as root from /etc/update-motd.d with a minimal environment.
 
 set -u
@@ -70,7 +70,7 @@ URL="$(opencode_url)"
 VERSION="$(read_version)"
 PASSWORD="$(read_password)"
 
-printf '\n%s%sBazook MOTD%s  %sOpenCode %s%s\n' "${BOLD}" "${CYAN}" "${RESET}" "${MAGENTA}" "${VERSION}" "${RESET}"
+printf '\n%s%sMOTD%s  %sOpenCode %s%s\n' "${BOLD}" "${CYAN}" "${RESET}" "${MAGENTA}" "${VERSION}" "${RESET}"
 printf '%s+--------------------------------------------------------------+%s\n' "${CYAN}" "${RESET}"
 printf '%s|%s                    %sOpenCode Server Access%s                    %s|%s\n' "${CYAN}" "${RESET}" "${BOLD}" "${RESET}" "${CYAN}" "${RESET}"
 printf '%s+--------------------------------------------------------------+%s\n\n' "${CYAN}" "${RESET}"

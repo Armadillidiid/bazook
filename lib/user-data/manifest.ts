@@ -47,7 +47,7 @@ export const INSTALLED_FILES: readonly InstalledFile[] = [
   },
   {
     asset: "motd",
-    target: "/etc/update-motd.d/99-bazook",
+    target: "/etc/update-motd.d/99-opencode-lightsail",
     mode: "0755",
   },
   {

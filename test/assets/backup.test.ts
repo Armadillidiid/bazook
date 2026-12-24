@@ -29,7 +29,7 @@ describe("backup-sync.sh", () => {
   );
 
   it("targets the bucket, region, retention, backup directory, and log file", () => {
-    expect(backup).toContain('BUCKET="bazook-123456789012"');
+    expect(backup).toContain('BUCKET="opencode-lightsail-123456789012"');
     expect(backup).toContain('REGION="eu-west-2"');
     expect(backup).toContain('RETENTION_DAYS="${RETENTION_DAYS:-30}"');
     expect(backup).toContain('DRY_RUN="${DRY_RUN:-0}"');
@@ -309,7 +309,7 @@ const oldTimestamp = new Date("2020-01-01T00:00:00Z");
 
 const createHarness = (): BackupHarness => {
   mkdirSync("/tmp/opencode", { recursive: true });
-  const root = mkdtempSync(join("/tmp/opencode", "bazook-backup-"));
+  const root = mkdtempSync(join("/tmp/opencode", "opencode-lightsail-backup-"));
   tempRoots.push(root);
   const backupDir = join(root, "backups");
   const configDir = join(root, "config");
@@ -542,15 +542,15 @@ describe("backup-sync.sh behavior", () => {
       .sort();
     expect(rmCalls).toEqual(
       [
-        "s3 rm s3://bazook-123456789012/backups/opencode-config-20200101T000000Z.tar.gz --region eu-west-2",
-        "s3 rm s3://bazook-123456789012/backups/opencode-db-20200101T000000Z.db --region eu-west-2",
+        "s3 rm s3://opencode-lightsail-123456789012/backups/opencode-config-20200101T000000Z.tar.gz --region eu-west-2",
+        "s3 rm s3://opencode-lightsail-123456789012/backups/opencode-db-20200101T000000Z.db --region eu-west-2",
       ].sort(),
     );
     expect(awsCalls).not.toContain(
-      "s3 rm s3://bazook-123456789012/secrets.env",
+      "s3 rm s3://opencode-lightsail-123456789012/secrets.env",
     );
     expect(awsCalls).not.toContain(
-      "s3 rm s3://bazook-123456789012/backups/notes.txt",
+      "s3 rm s3://opencode-lightsail-123456789012/backups/notes.txt",
     );
     expect(awsCalls).not.toContain("20990101T000000Z");
     expect(result.stdout).toContain(
@@ -598,7 +598,7 @@ describe("backup-sync.sh behavior", () => {
       `dry-run: would delete local ${join(harness.backupDir, olderDb)}`,
     );
     expect(result.stdout).toContain(
-      "dry-run: would delete s3://bazook-123456789012/backups/opencode-db-20200101T000000Z.db",
+      "dry-run: would delete s3://opencode-lightsail-123456789012/backups/opencode-db-20200101T000000Z.db",
     );
   });
 
@@ -636,7 +636,7 @@ describe("backup-sync.sh behavior", () => {
     const result = harness.run({ RETENTION_DAYS: "1", AWS_SYNC_FAIL: "1" });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
-      "aws s3 sync to s3://bazook-123456789012/backups/ failed",
+      "aws s3 sync to s3://opencode-lightsail-123456789012/backups/ failed",
     );
     expect(result.stdout).not.toContain("BACKUP_STAMP=");
     expect(existsSync(oldArtifact)).toBe(true);
@@ -651,7 +651,7 @@ describe("backup-sync.sh behavior", () => {
     const scenarios: { env: Record<string, string>; message: string }[] = [
       {
         env: { AWS_HEAD_FAIL: "1" },
-        message: "cannot read s3://bazook-123456789012/backups/",
+        message: "cannot read s3://opencode-lightsail-123456789012/backups/",
       },
       { env: { AWS_HEAD_SIZE: "1" }, message: "is 1 bytes, expected" },
     ];
@@ -680,7 +680,7 @@ describe("backup-sync.sh behavior", () => {
     const scenarios: { env: Record<string, string>; message: string }[] = [
       {
         env: { AWS_LIST_FAIL: "1" },
-        message: "cannot list s3://bazook-123456789012/backups/",
+        message: "cannot list s3://opencode-lightsail-123456789012/backups/",
       },
       {
         env: { AWS_LIST_INVALID: "1" },

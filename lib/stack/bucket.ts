@@ -5,8 +5,7 @@ import type { ResolvedConfig } from "../config/types.ts";
 import { BUCKET_BUNDLE_ID, stackTags } from "./constants.ts";
 
 /**
- * Creates the private, retained Lightsail bucket owned by the single Bazook
- * stack. The bucket uses a stable configured name independent of the disposable
+ * Creates the private, retained Lightsail bucket owned by the single stack. The bucket uses a stable configured name independent of the disposable
  * instance, accepts access only from the instance via
  * resourcesReceivingAccess, disables versioning and public overrides, depends
  * on the instance, and retains data on stack removal or replacement.

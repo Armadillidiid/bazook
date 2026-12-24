@@ -45,7 +45,7 @@ describe("deployment constants", () => {
     });
     expect(INSTALLED_FILES).toContainEqual({
       asset: "motd",
-      target: "/etc/update-motd.d/99-bazook",
+      target: "/etc/update-motd.d/99-opencode-lightsail",
       mode: "0755",
     });
     expect(INSTALLED_FILES).toContainEqual({

@@ -6,7 +6,7 @@ import { z } from "zod";
  * environment (`CDK_DEFAULT_ACCOUNT` required, `CDK_DEFAULT_REGION` defaulting
  * to eu-west-2); shared domain feeds schema defaults.
  */
-export const PROJECT = "bazook";
+export const PROJECT = "opencode-lightsail";
 
 export const ENVIRONMENT = {
   PRODUCTION: "production",

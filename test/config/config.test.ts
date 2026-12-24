@@ -21,7 +21,7 @@ describe("loadConfig", () => {
     const config = loadConfig(reader({}));
     expect(config).toEqual({
       hostname: "opencode.example.com",
-      instanceName: "bazook",
+      instanceName: "opencode-lightsail",
       bundleId: "medium_3_0",
       blueprintId: "ubuntu_24_04",
       availabilityZone: "eu-west-2a",
@@ -30,7 +30,7 @@ describe("loadConfig", () => {
       dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "opencode.example.com",
-      bucketName: "bazook-123456789012",
+      bucketName: "opencode-lightsail-123456789012",
       backupRetentionDays: 30,
     });
   });
@@ -61,9 +61,11 @@ describe("loadConfig", () => {
 
   it("derives the default bucket name from project and CDK_DEFAULT_ACCOUNT", () => {
     vi.stubEnv("CDK_DEFAULT_ACCOUNT", "987654321098");
-    expect(loadConfig(reader({})).bucketName).toBe("bazook-987654321098");
+    expect(loadConfig(reader({})).bucketName).toBe(
+      "opencode-lightsail-987654321098",
+    );
     expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
-      "bazook-987654321098",
+      "opencode-lightsail-987654321098",
     );
   });
 
@@ -89,7 +91,7 @@ describe("loadConfig", () => {
       dns: { mode: "manual" },
       tlsMode: "auto",
       recordName: "test.example.com",
-      bucketName: "bazook-123456789012",
+      bucketName: "opencode-lightsail-123456789012",
       backupRetentionDays: 30,
     });
   });
@@ -333,7 +335,7 @@ describe("loadConfig", () => {
     expect(loadConfig(reader({})).region).toBe("eu-west-2");
     expect(loadConfig(reader({})).availabilityZone).toBe("eu-west-2a");
     expect(loadConfig(reader({ instanceName: "custom-box" })).bucketName).toBe(
-      `bazook-${TEST_ACCOUNT}`,
+      `opencode-lightsail-${TEST_ACCOUNT}`,
     );
   });
 
@@ -391,7 +393,7 @@ describe("loadConfig", () => {
   it("keeps the derived bucket name independent of a long instance name", () => {
     const instanceName = "a".repeat(60);
     expect(loadConfig(reader({ instanceName })).bucketName).toBe(
-      `bazook-${TEST_ACCOUNT}`,
+      `opencode-lightsail-${TEST_ACCOUNT}`,
     );
     expect(
       loadConfig(reader({ instanceName, bucketName: "custom-bucket-123" }))

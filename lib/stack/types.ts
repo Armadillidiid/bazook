@@ -10,7 +10,7 @@ import type {
 } from "aws-cdk-lib/aws-lightsail";
 import type { ResolvedConfig } from "../config/types.ts";
 
-export interface BazookLightsailStackProps extends StackProps {
+export interface OpenCodeLightsailStackProps extends StackProps {
   config: ResolvedConfig;
 }
 

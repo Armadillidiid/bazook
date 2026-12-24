@@ -7,7 +7,7 @@ import {
   renderFixture,
 } from "../helpers.ts";
 
-const MOTD_TARGET = "/etc/update-motd.d/99-bazook";
+const MOTD_TARGET = "/etc/update-motd.d/99-opencode-lightsail";
 
 describe("motd", () => {
   const script = renderFixture();
@@ -59,9 +59,9 @@ describe("motd", () => {
 
   it("does not expand an asset into duplicated bootstrap content", () => {
     expect(
-      script.match(/cat > \/etc\/update-motd\.d\/99-bazook/g),
+      script.match(/cat > \/etc\/update-motd\.d\/99-opencode-lightsail/g),
     ).toHaveLength(1);
-    expect(script.match(/Bazook MOTD/g)).toHaveLength(1);
+    expect(script.match(/MOTD%s  %sOpenCode %s%s/g)).toHaveLength(1);
   });
 
   it("passes shell syntax checks", () => {

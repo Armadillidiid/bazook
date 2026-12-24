@@ -1,5 +1,5 @@
 {
-  "name": "bazook",
+  "name": "opencode-lightsail",
   "version": "0.1.0",
   "description": "OpenCode on AWS Lightsail instance, deployed via AWS CDK",
   "type": "module",
